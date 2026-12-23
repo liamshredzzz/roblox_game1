@@ -113,7 +113,7 @@ roughly 1,800 to 2,400 studs.
 |---|---|
 | 1. Playable physics prototype | Done |
 | 2. Core game: obstacles, timers, stars, coins, levels 1 to 5 | Done |
-| 3. Visual polish: menus, results, sound | Built. Waiting for the sounds to be uploaded |
+| 3. Visual polish: menus, results, sound | Built. Stand-in sounds play until the real ones are uploaded |
 | 4. Progression: saving, garage, settings | Built. Waiting for a test on a real device |
 | 5. The other 45 levels and four worlds | Not started |
 | 6. Shop | Not started. Needs product IDs |

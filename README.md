@@ -5,7 +5,7 @@ try again.
 
 **Status: Phase 4, progression.** A main menu, a world map and the first five
 levels, with checkpoints, star times, coins, stunts, a garage of 12 bikes and
-settings, on keyboard, touch and gamepad. Progress is saved. It is silent until its sounds are uploaded: see below. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
+settings, on keyboard, touch and gamepad. Progress is saved. Stand-in sounds play until its own are uploaded: see below. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
 and what comes next.
 
 ## Playing
@@ -40,6 +40,7 @@ To check which version is running, pause the game: it is written at the bottom o
 
 The game's sounds and music are original, made by `scripts/make_sounds.py`, and wait
 in `assets/sounds`. Roblox plays a sound only after it is uploaded and has an ID.
+Until then most have a stand-in that needs no upload, set in `SoundConfig.luau`.
 
 1. Give the API key the Assets API as well, with read and write.
 2. On the Actions page, run **Upload sounds**. It prints an ID for each sound.
