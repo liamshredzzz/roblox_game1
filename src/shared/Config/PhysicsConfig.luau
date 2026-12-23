@@ -9,19 +9,20 @@ return table.freeze({
 	ticksPerSecond = 60,
 	substepsPerTick = 4,
 
-	gravity = 88,
+	gravity = 76,
 	maxFallSpeed = 170,
 
 	-- Engine and brakes
 	maxSpeed = 85,
 	acceleration = 48,
+	overspeedDrag = 9, -- slows the bike back to top speed after a boost
 	reverseSpeed = 18,
 	reverseAcceleration = 30,
-	brakeDeceleration = 78,
+	brakeDeceleration = 82,
 	frontBrakeShare = 0.55,
 	rollingResistance = 2.5,
 	hillAssist = 0.5, -- share of gravity cancelled while accelerating uphill
-	tireGrip = 1.7, -- multiplied by the grip of the surface
+	tireGrip = 1.95, -- multiplied by the grip of the surface
 
 	-- Body
 	inertia = 4,
@@ -36,9 +37,9 @@ return table.freeze({
 	reboundDamping = 28,
 
 	-- Leaning
-	airSpinSpeed = 5.2, -- about 300 degrees per second
-	airSpinAcceleration = 32,
-	airSpinDamping = 12, -- slows the spin when no lean is held
+	airSpinSpeed = 6.2, -- a full turn in about a second
+	airSpinAcceleration = 40,
+	airSpinDamping = 14, -- slows the spin when no lean is held
 	groundLeanTorque = 185,
 	groundLeanSpeed = 3,
 	standingLeanShare = 0.45, -- strength of a lean when standing still
@@ -62,8 +63,11 @@ return table.freeze({
 	bodyFriction = 0.45,
 
 	-- Stunts
-	flipTolerance = math.rad(75), -- how far short of a full turn still counts
+	flipTolerance = math.rad(110), -- how far short of a full turn still counts: a
+	-- backflip off a steep ramp on to a downhill needs much less than a full turn
 	stuntSettleSeconds = 0.18, -- a stunt counts after riding this long
+	flipBoost = 11, -- speed gained for each full turn landed
+	boostedSpeed = 102, -- a boost never takes the bike past this
 	bigAirSeconds = 1.4,
 	wheelieSeconds = 1.2,
 	wheelieSpeed = 12,

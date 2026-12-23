@@ -24,6 +24,15 @@ local server = harness.require(
 	game:GetService("ServerScriptService"):FindFirstChild("Server"):FindFirstChild("Services"):FindFirstChild("ProfileService")
 )
 local LevelRegistry = harness.shared("Levels/LevelRegistry")
+local bot = require("./bot")
+
+-- Lets the bot see the bike that the client is riding.
+local Sim = harness.shared("Physics/MotorcycleSimulation")
+local spawn, bike = Sim.spawn, nil
+Sim.spawn = function(...)
+	bike = spawn(...)
+	return bike
+end
 local hud = fake.playerGui:FindFirstChild("HUD")
 local pads = fake.playerGui:FindFirstChild("TouchControls")
 local function sheet(gui, name)
@@ -189,15 +198,19 @@ test("a crash restarts by itself at the last checkpoint", function()
 	assert(ride.time > before, "the clock was reset")
 end)
 
--- Holds GO until the finish line.
-local function finish()
-	fake.held.W = true
+-- Rides to the finish line with the keys.
+local function finish(number)
+	local track = LevelRegistry[number or 1].track
 	while not ride.finished do
-		frames(0.1, 60)
+		local want = bot.input(track, bike, {})
+		fake.held.W = want.throttle or nil
+		fake.held.A = want.lean < 0 or nil
+		fake.held.D = want.lean > 0 or nil
+		frames(1 / 60)
 		assert(ride.time < 120, "never finished")
 	end
+	fake.held.W, fake.held.A, fake.held.D = nil, nil, nil
 	frames(1)
-	fake.held.W = nil
 end
 
 test("the finish shows the time and the server pays out", function()
@@ -242,8 +255,8 @@ test("every other level loads, and three more can be finished", function()
 		frames(1)
 		assert(shows(hud, LevelRegistry[number].name), `level {number} is not showing`)
 		assert(ride.time == 0 and ride.coins == 0, "left over from the last level")
-		if number ~= 4 then -- Flip School cannot be finished by holding GO
-			finish()
+		if number ~= 4 then -- left unfinished, to see that the next one stays shut
+			finish(number)
 			assert(session.profile().levels[number].stars >= 1, `level {number} was not accepted`)
 		else
 			-- Next level must stay shut until it is.
@@ -396,8 +409,7 @@ test("sounds play once they have IDs", function()
 	assert(not engine.Playing, "the engine runs while paused")
 	button("LEVELS")
 	button("Level2")
-	fake.held.W = true
-	finish()
+	finish(2)
 	require("@lune/task").wait(0.8)
 	for _, name in { "click", "coin", "land", "checkpoint", "finish", "star", "menuMusic", "rideMusic" } do
 		assert(fake.played[name], `{name} never played`)

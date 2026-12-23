@@ -11,6 +11,8 @@ the track can no longer be finished.
 | Floaty in the air | `gravity` up. Jumps get shorter, so check the gaps |
 | Slow to flip | `airSpinSpeed` or `airSpinAcceleration` up |
 | Twitchy in the air | `airSpinAcceleration` down |
+| Not rewarded for flips | `flipBoost` up, and `boostedSpeed` with it |
+| Weak on the brakes | Less `gravity` means less grip: `brakeDeceleration` and `tireGrip` up |
 | Hard to stop spinning | `airSpinDamping` up |
 | Reluctant to wheelie | `groundLeanTorque` up |
 | Too easy to loop over backwards | `groundLeanTorque` or `groundLeanSpeed` down |

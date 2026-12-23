@@ -16,6 +16,11 @@ return table.freeze({
 		leadSpeed = 2.5,
 		zoomOut = 0.16, -- extra distance at top speed or in a big jump
 		zoomSpeed = 1.8,
+		-- High above the track, back away and look down enough to see the landing
+		highStart = 14, -- studs above the track
+		highZoom = 0.016, -- extra distance for each stud above that
+		highZoomMost = 0.75,
+		highDrop = 0.22, -- how far to look down for each stud above that
 		shakeSize = 0.7, -- studs, at the first moment of a crash
 		shakeFade = 3,
 	}),

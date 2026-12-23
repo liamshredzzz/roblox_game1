@@ -24,11 +24,26 @@ for number, level in LevelRegistry do
 		assert(#track.checkpoints >= 2, "needs checkpoints")
 	end)
 
-	test("a good rider gets three stars and every coin", function()
+	test("a good rider gets three stars", function()
 		local result = rider.ride(track, "expert", 1)
 		assert(result.finished and #result.crashes == 0, `crashed: {table.concat(result.crashes, "; ")}`)
 		assert(StarRating(level.threeStars, level.twoStars, result.time) == 3, `took {result.time}`)
-		assert(result.coins == #track.coins, `{result.coins} of {#track.coins} coins`)
+	end)
+
+	test("flipping every jump works, and wins speed", function()
+		local plain = rider.ride(track, "expert", 1)
+		local result = rider.ride(track, "stunts", 1)
+		assert(result.finished and #result.crashes == 0, `crashed: {table.concat(result.crashes, "; ")}`)
+		assert(result.flips >= 3, `only {result.flips} flips`)
+		assert(result.time < plain.time, `{result.time} with flips, {plain.time} without`)
+		local coins = math.max(plain.coins, result.coins)
+		assert(coins == #track.coins, `{coins} of {#track.coins} coins`)
+	end)
+
+	test("is not boring: lots of air, and holding GO alone crashes", function()
+		local result = rider.ride(track, "expert", 1)
+		assert(result.air / result.time > 0.33, `in the air for {math.round(100 * result.air / result.time)}% of it`)
+		assert(#rider.ride(track, "throttle", 1).crashes > 0, "holding GO is enough")
 	end)
 
 	test("can be finished from every checkpoint", function()

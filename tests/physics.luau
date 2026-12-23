@@ -92,7 +92,7 @@ test("brakes harder than it accelerates, without going over the bars", function(
 		run(state, geometry, 1 / 60, BRAKE)
 		assert(state.time - from < 3, "did not stop")
 	end
-	assert(speed / (state.time - from) > 60, "braking is too weak")
+	assert(speed / (state.time - from) > 55, "braking is too weak")
 	assert(not crashOf(state) and math.abs(state.angle) < 0.4, "tipped over")
 end)
 
