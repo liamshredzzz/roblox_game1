@@ -10,7 +10,7 @@ harness.game = roblox.deserializePlace(fs.readFile("build/game.rbxl"))
 
 local cache = {}
 -- Extra globals for client code; see smoke.luau
-harness.globals = {}
+harness.globals = { task = require("@lune/task") }
 
 function harness.require(module)
 	local path = module:GetFullName()

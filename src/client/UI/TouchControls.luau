@@ -20,6 +20,7 @@ local TouchControls = {}
 
 local gui: ScreenGui
 local pads: { Pad } = {}
+local size = 1
 
 -- A little bike tipping one way, with an arrow
 local function drawLean(button: GuiObject, direction: number)
@@ -79,7 +80,7 @@ end
 local function layOut()
 	local camera = Workspace.CurrentCamera
 	local view = if camera then camera.ViewportSize else Vector2.new(1024, 768)
-	local side = math.clamp(math.min(view.X, view.Y) * config.screenShare, config.smallest, config.largest)
+	local side = math.clamp(math.min(view.X, view.Y) * config.screenShare, config.smallest, config.largest) * size
 	local margin = Theme.Layout.margin
 	for index, pad in pads do
 		local fromLeft = index <= 2
@@ -102,6 +103,12 @@ function TouchControls.update()
 			pad.scale.Scale = if held then 0.93 else 1
 		end
 	end
+end
+
+-- 1 is small, 2 medium and 3 large.
+function TouchControls.setSize(choice: number)
+	size = config.sizes[choice]
+	layOut()
 end
 
 function TouchControls.setVisible(visible: boolean)

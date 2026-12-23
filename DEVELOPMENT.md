@@ -6,13 +6,13 @@
 |---|---|
 | `src/shared/Physics` | The bike simulation and collision. No Roblox instances, so it can be tested anywhere |
 | `src/shared/Levels` | Every level, the pen that draws tracks, and a check for mistakes |
-| `src/shared/Rules` | Star ratings |
+| `src/shared/Rules` | Star ratings, what is unlocked, settings |
 | `src/shared/Net.luau` | Everything the server and devices say to each other |
-| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`), sounds (`SoundConfig`) |
+| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`), sounds (`SoundConfig`), bikes (`BikeConfig`) |
 | `src/client/Controllers` | Riding, camera, input, effects, sound, talking to the server |
 | `src/client/Builders` | Bike, level, obstacles and scenery, built from parts |
-| `src/client/UI` | Main menu, world map, HUD, results, touch buttons |
-| `src/server` | Judges runs and pays out coins and stars |
+| `src/client/UI` | Main menu, world map, garage, settings, HUD, results, touch buttons |
+| `src/server` | Judges runs, pays out coins and stars, sells bikes, saves progress |
 | `tests` | Checks that run without Roblox |
 
 ## Decisions
@@ -43,7 +43,22 @@ try.
 `demo` set, and `DemoRider` steers. A demo earns nothing and tells the server
 nothing.
 
-**All five levels are open from the start** until progress can be saved.
+**Levels open one by one.** Finishing a level opens the next. `Rules/Progress` holds
+the rule; the server enforces it and the menus show it.
+
+**Saves cannot be lost to a race or a bad read** (`SaveStore`, `SaveData`):
+
+- One visit owns a save at a time, by a lock written into it. Another server waits
+  for it, and a lock left by a server that died goes stale after 150 seconds.
+- Saves are written every minute, when a player leaves and when a server closes.
+- If a save cannot be read, the player can still ride, is told that nothing will be
+  saved, and nothing is written over the real save.
+- Parts of a save that this version does not know are kept. To change the layout,
+  raise `SaveData.version` and add a step to `MIGRATIONS`.
+- In Studio nothing is loaded or saved, so testing there cannot touch real players.
+
+**Every bike rides the same.** `BikeConfig` holds only colours and how to get each
+one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
 
 **Builders live with the client**, not in ServerStorage,
 because the server never builds a level.
@@ -91,13 +106,13 @@ roughly 1,800 to 2,400 studs.
 |---|---|
 | 1. Playable physics prototype | Done |
 | 2. Core game: obstacles, timers, stars, coins, levels 1 to 5 | Done |
-| 3. Visual polish: menus, results, sound | Built. Waiting for a test on a real device, and for the sounds to be uploaded |
-| 4. Progression: saving, garage, settings | Not started |
+| 3. Visual polish: menus, results, sound | Built. Waiting for the sounds to be uploaded |
+| 4. Progression: saving, garage, settings | Built. Waiting for a test on a real device |
 | 5. The other 45 levels and four worlds | Not started |
 | 6. Shop | Not started. Needs product IDs |
 | 7. Leaderboards | Not started |
 | 8. Final checks | Not started |
 
 Still to supply: the 15 sound IDs (the files are ready, see README.md), and every
-gamepass and product ID. The garage, leaderboards, settings and shop buttons say
-that they open later.
+gamepass and product ID. The leaderboards and shop buttons say that they open
+later.

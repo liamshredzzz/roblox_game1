@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local BikeConfig = require(ReplicatedStorage.Shared.Config.BikeConfig)
 local PartKit = require(script.Parent.PartKit)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
@@ -48,8 +49,24 @@ local function joint(a: Vector3, b: Vector3, length: number, side: number): Vect
 	return a + direction * distance / 2 + Vector3.new(-direction.Y, direction.X, 0) * bend * side
 end
 
-function BikeBuilder.build(parent: Instance): Bike
-	local colors, rider = Theme.Bike, Theme.Rider
+function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
+	-- The paint covers the panels; the rest keeps its usual colours. The rider's
+	-- helmet has a stripe to match.
+	local usual, rider = Theme.Bike, Theme.Rider
+	local colors = {
+		body = paint.body,
+		highlight = paint.highlight,
+		shadow = paint.shadow,
+		rim = paint.rim or usual.rim,
+		frame = paint.frame or usual.frame,
+		tire = usual.tire,
+		tread = usual.tread,
+		hub = usual.hub,
+		seat = usual.seat,
+		engine = usual.engine,
+		grip = usual.grip,
+	}
+	local accent: PartKit.Options? = if paint.glow then { material = Enum.Material.Neon } else nil
 	local model = Instance.new("Model")
 	model.Name = "Bike"
 
@@ -112,14 +129,14 @@ function BikeBuilder.build(parent: Instance): Bike
 		-- Tank and radiator shroud
 		PartKit.polygon(holder, { v(-0.45, 0.55), v(1.25, 0.25), v(1.4, 1.1), v(0.55, 1.35), v(-0.2, 1.0) }, 0, 0.82, colors.body)
 		PartKit.polygon(holder, { v(0.15, 0.62), v(1.45, -0.05), v(1.5, 0.8) }, 0, 0.98, colors.shadow)
-		PartKit.polygon(holder, { v(0.1, 0.82), v(1.2, 0.95), v(0.62, 1.2) }, 0, 0.9, colors.highlight)
+		PartKit.polygon(holder, { v(0.1, 0.82), v(1.2, 0.95), v(0.62, 1.2) }, 0, 0.9, colors.highlight, accent)
 		-- Seat, side panel and rear fender
 		PartKit.polygon(holder, { v(-1.95, 0.98), v(-0.1, 0.72), v(0.15, 1.02), v(-1.9, 1.22) }, 0, 0.62, colors.seat)
 		PartKit.polygon(holder, { v(-1.75, 0.95), v(-0.85, 0.25), v(-0.25, 0.75) }, 0, 0.9, colors.shadow)
 		PartKit.polygon(holder, { v(-1.3, 0.72), v(-2.95, 1.12), v(-2.9, 1.26), v(-1.5, 1.05) }, 0, 0.7, colors.body)
 		-- Front fender and number plate
 		PartKit.polygon(holder, { v(1.2, 0.5), v(2.75, 0.62), v(3.25, 0.4), v(2.7, 0.82), v(1.3, 0.78) }, 0, 0.72, colors.body)
-		PartKit.polygon(holder, { v(1.4, 0.85), v(1.72, 0.92), v(1.55, 1.6), v(1.25, 1.55) }, 0, 0.66, colors.highlight)
+		PartKit.polygon(holder, { v(1.4, 0.85), v(1.72, 0.92), v(1.55, 1.6), v(1.25, 1.55) }, 0, 0.66, colors.highlight, accent)
 		-- Handlebars and footpegs
 		PartKit.rod(holder, 0.09, Vector3.new(1.28, 1.1, 0), Vector3.new(1.12, 1.58, 0), colors.frame)
 		PartKit.rod(holder, 0.09, Vector3.new(1.1, 1.58, -0.8), Vector3.new(1.1, 1.58, 0.8), colors.grip)
@@ -146,16 +163,16 @@ function BikeBuilder.build(parent: Instance): Bike
 		PartKit.blob(holder, Vector3.new(1.34, 1.3, 1.16), CFrame.identity, rider.helmet)
 		-- Chin guard, goggles, stripe and peak
 		PartKit.blob(holder, Vector3.new(1.05, 0.6, 1.0), CFrame.new(0.24, -0.34, 0) * CFrame.Angles(0, 0, 0.12), rider.helmet)
-		PartKit.block(holder, Vector3.new(0.3, 0.12, 0.8), CFrame.new(0.62, -0.32, 0), rider.helmetAccent)
+		PartKit.block(holder, Vector3.new(0.3, 0.12, 0.8), CFrame.new(0.62, -0.32, 0), paint.body)
 		PartKit.blob(holder, Vector3.new(0.95, 0.5, 1.22), CFrame.new(0.3, 0.02, 0), rider.visor)
 		PartKit.blob(holder, Vector3.new(0.34, 0.12, 1.28), CFrame.new(0.38, 0.1, 0) * CFrame.Angles(0, 0, -0.15), rider.visorShine)
-		PartKit.blob(holder, Vector3.new(1.1, 0.26, 1.2), CFrame.new(-0.12, 0.33, 0) * CFrame.Angles(0, 0, 0.1), rider.helmetAccent)
+		PartKit.blob(holder, Vector3.new(1.1, 0.26, 1.2), CFrame.new(-0.12, 0.33, 0) * CFrame.Angles(0, 0, 0.1), paint.body)
 		PartKit.polygon(
 			holder,
 			{ Vector2.new(0.1, 0.5), Vector2.new(0.3, 0.26), Vector2.new(1.02, 0.36), Vector2.new(0.98, 0.46) },
 			0,
 			0.9,
-			rider.helmetAccent
+			paint.body
 		)
 	end)
 

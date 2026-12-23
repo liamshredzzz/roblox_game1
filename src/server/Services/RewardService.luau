@@ -6,20 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EconomyConfig = require(ReplicatedStorage.Shared.Config.EconomyConfig)
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Progress = require(ReplicatedStorage.Shared.Rules.Progress)
 local RunJudge = require(script.Parent.RunJudge)
 local StarRating = require(ReplicatedStorage.Shared.Rules.StarRating)
 
 local RewardService = {}
-
-local function finishedInWorld(profile: Net.Profile, world: number): number
-	local count = 0
-	for index, level in LevelRegistry do
-		if level.world == world and profile.levels[index].best > 0 then
-			count += 1
-		end
-	end
-	return count
-end
 
 local function stuntCoins(stunts: Net.StuntCounts): number
 	local worth = EconomyConfig.stunts
@@ -37,7 +28,7 @@ function RewardService.award(profile: Net.Profile, level: LevelRegistry.Level, v
 	local stars = StarRating(level.threeStars, level.twoStars, verdict.time)
 	local first = record.best == 0
 	local newBest = first or verdict.time < record.best
-	local worldBefore = finishedInWorld(profile, level.world)
+	local worldBefore = Progress.worldFinished(profile, level.world)
 
 	local reward: Net.Reward = {
 		finish = if first then EconomyConfig.firstFinish else EconomyConfig.replay,
@@ -52,7 +43,7 @@ function RewardService.award(profile: Net.Profile, level: LevelRegistry.Level, v
 	if newBest then
 		record.best = verdict.time
 	end
-	if first and worldBefore + 1 == EconomyConfig.levelsPerWorld then
+	if not worldBefore and Progress.worldFinished(profile, level.world) then
 		reward.world = EconomyConfig.worldComplete
 	end
 	reward.total = reward.finish + reward.stars + reward.pickups + reward.stunts + reward.world

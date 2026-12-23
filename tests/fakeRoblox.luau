@@ -38,7 +38,7 @@ fake.signalOf = signalOf
 for class, names in {
 	UserInputService = { "InputBegan", "InputChanged", "InputEnded", "WindowFocusReleased" },
 	GuiService = { "MenuOpened" },
-	Players = { "PlayerRemoving" },
+	Players = { "PlayerAdded", "PlayerRemoving" },
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" },
 	GuiObject = { "InputBegan", "MouseEnter", "MouseLeave" },
 	GuiButton = { "Activated", "MouseButton1Down", "MouseButton1Up" },
@@ -114,6 +114,42 @@ end)
 method("RemoteEvent", "FireClient", function(self, _, value)
 	signalOf(self, "OnClientEvent"):Fire(copy(value))
 end)
+-- A DataStore that behaves like Roblox's: values are stored as copies, and a
+-- change that returns nil writes nothing.
+fake.saves = {}
+fake.saveProblem = false
+local dataStore = {}
+function dataStore:UpdateAsync(key, change)
+	if fake.saveProblem then
+		error("Roblox is having a bad day")
+	end
+	local value = change(copy(fake.saves[key]))
+	if value ~= nil then
+		fake.saves[key] = copy(value)
+	end
+	return value
+end
+fake.dataStore = dataStore
+method("DataStoreService", "GetDataStore", function()
+	return dataStore
+end)
+method("RunService", "IsStudio", function()
+	return false
+end)
+player.UserId = 42
+local ids = 0
+method("HttpService", "GenerateGUID", function()
+	ids += 1
+	return `visit-{ids}`
+end)
+method("Players", "GetPlayers", function()
+	return { player }
+end)
+method("DataModel", "BindToClose", function(_, run)
+	fake.shutDown = run
+end)
+fake.player = player
+
 fake.played = {}
 method("Sound", "Play", function(self)
 	fake.played[self.Name] = (fake.played[self.Name] or 0) + 1
@@ -155,7 +191,7 @@ end
 local clock = 0
 
 harness.globals = {
-	os = { clock = function() return clock end },
+	os = { clock = function() return clock end, time = function() return math.floor(clock) end },
 	Random = { new = generator },
 	TweenInfo = { new = function() return {} end },
 	task = task,

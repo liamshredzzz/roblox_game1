@@ -14,15 +14,22 @@ local StarterGui = game:GetService("StarterGui")
 local Workspace = game:GetService("Workspace")
 
 local Curtain = require(script.UI.Curtain)
+local BikeConfig = require(ReplicatedStorage.Shared.Config.BikeConfig)
+local CameraController = require(script.Controllers.CameraController)
 local EffectsController = require(script.Controllers.EffectsController)
+local GarageScene = require(script.Builders.GarageScene)
+local GarageScreen = require(script.UI.GarageScreen)
 local GameplayHUD = require(script.UI.GameplayHUD)
 local InputController = require(script.Controllers.InputController)
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local LevelSelect = require(script.UI.LevelSelect)
 local MainMenu = require(script.UI.MainMenu)
+local Progress = require(ReplicatedStorage.Shared.Rules.Progress)
 local ResultsScreen = require(script.UI.ResultsScreen)
 local RideController = require(script.Controllers.RideController)
 local SessionController = require(script.Controllers.SessionController)
+local Settings = require(ReplicatedStorage.Shared.Rules.Settings)
+local SettingsScreen = require(script.UI.SettingsScreen)
 local SoundController = require(script.Controllers.SoundController)
 local TouchControls = require(script.UI.TouchControls)
 
@@ -122,13 +129,69 @@ local function openMenu()
 	MainMenu.setVisible(true)
 end
 
+-- True once the player's progress is here; until then, says so.
+local function isLoaded(): boolean
+	if not SessionController.isReady() then
+		MainMenu.notify("Loading your progress...")
+		return false
+	end
+	return true
+end
+
 local function openWorlds()
+	if not isLoaded() then
+		return
+	end
 	MainMenu.setVisible(false)
 	LevelSelect.showWorlds()
 end
 
 local function nextLevel()
-	play(LevelRegistry[math.min(current.number + 1, #LevelRegistry)])
+	local number = math.min(current.number + 1, #LevelRegistry)
+	-- Usually the level just finished has opened this one, even if the server has
+	-- yet to say so.
+	if ResultsScreen.wasRefused() and not Progress.isOpen(SessionController.profile(), number) then
+		chooseLevel()
+	else
+		play(LevelRegistry[number])
+	end
+end
+
+local function openGarage()
+	if not isLoaded() then
+		return
+	end
+	local bike = Progress.findBike(SessionController.profile().bike) or BikeConfig[1]
+	MainMenu.setVisible(false)
+	Curtain.lift()
+	GarageScene.open(bike.paint, world)
+	GarageScreen.open()
+end
+
+local function closeGarage()
+	Curtain.lift()
+	GarageScreen.close()
+	GarageScene.close()
+	MainMenu.setVisible(true)
+end
+
+local function openSettings()
+	if isLoaded() then
+		SettingsScreen.open(SessionController.profile().settings)
+	end
+end
+
+local function applySettings(settings: Settings.Settings)
+	SoundController.setVolume("Music", settings.music)
+	SoundController.setVolume("Effects", settings.effects)
+	SoundController.setVolume("Interface", settings.effects)
+	SoundController.setVolume("Engine", settings.engine)
+	TouchControls.setSize(settings.controls)
+	CameraController.setShake(settings.shake and not settings.reduced)
+	EffectsController.setReduced(settings.reduced)
+	ResultsScreen.setCalm(settings.reduced)
+	RideController.setAutoRestart(settings.autoRestart)
+	GameplayHUD.setHints(settings.hints)
 end
 
 SoundController.start()
@@ -141,18 +204,25 @@ GameplayHUD.start(playerGui, {
 	retry = retry,
 	restart = restart,
 	levels = chooseLevel,
+	settings = openSettings,
 })
 ResultsScreen.start(playerGui, { next = nextLevel, retry = restart, levels = chooseLevel })
 LevelSelect.start(playerGui, play, openMenu)
-MainMenu.start(playerGui, openWorlds)
-
-local function showProfile()
-	local profile = SessionController.profile()
-	LevelSelect.refresh(profile)
-	MainMenu.refresh(profile, #LevelRegistry * 3)
-end
-SessionController.start(showProfile, ResultsScreen.fill)
-showProfile()
+MainMenu.start(playerGui, { play = openWorlds, garage = openGarage, settings = openSettings })
+GarageScreen.start(playerGui, SessionController.profile(), {
+	show = GarageScene.show,
+	buy = function(id)
+		SessionController.send("buy", id)
+	end,
+	equip = function(id)
+		SessionController.send("equip", id)
+	end,
+	back = closeGarage,
+})
+SettingsScreen.start(playerGui, applySettings, function(settings)
+	SessionController.profile().settings = settings
+	SessionController.send("settings", settings)
+end)
 
 RideController.start(world, {
 	go = function()
@@ -168,6 +238,20 @@ RideController.start(world, {
 	end,
 })
 
+local function showProfile()
+	local profile = SessionController.profile()
+	LevelSelect.refresh(profile)
+	MainMenu.refresh(profile, #LevelRegistry * 3)
+	GarageScreen.refresh(profile)
+	local bike = Progress.findBike(profile.bike) or BikeConfig[1]
+	RideController.setPaint(bike.paint)
+	if not SettingsScreen.isOpen() then
+		applySettings(profile.settings)
+	end
+end
+SessionController.start(showProfile, ResultsScreen.fill)
+showProfile()
+
 InputController.start()
 InputController.onKey({ Enum.KeyCode.R, Enum.KeyCode.ButtonY }, function()
 	if ride.demo then
@@ -179,7 +263,9 @@ InputController.onKey({ Enum.KeyCode.R, Enum.KeyCode.ButtonY }, function()
 	end
 end)
 InputController.onKey({ Enum.KeyCode.P, Enum.KeyCode.ButtonStart }, function()
-	if not ride.paused then
+	if SettingsScreen.isOpen() then
+		SettingsScreen.close()
+	elseif not ride.paused then
 		pause()
 	else
 		resume()
@@ -188,7 +274,7 @@ end)
 InputController.onKey({ Enum.KeyCode.Return }, function()
 	if ResultsScreen.isOpen() then
 		nextLevel()
-	elseif MainMenu.isOpen() then
+	elseif MainMenu.isOpen() and not SettingsScreen.isOpen() then
 		openWorlds()
 	end
 end)
@@ -201,9 +287,13 @@ openMenu()
 
 -- After Roblox's own camera scripts, so that ours has the last word.
 RunService:BindToRenderStep("FlipRush", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	if GarageScreen.isOpen() then
+		GarageScene.update(dt)
+		return
+	end
 	RideController.update(dt)
 	if not ride.demo then
-		GameplayHUD.update(ride.time, ride.progress, ride.started, ride.coins)
+		GameplayHUD.update(ride.time, ride.progress, ride.started, ride.coins, RideController.isWaiting())
 		TouchControls.update()
 	end
 end)

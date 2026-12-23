@@ -7,9 +7,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local Net = require(ReplicatedStorage.Shared.Net)
+local GarageService = require(script.Parent.GarageService)
 local ProfileService = require(script.Parent.ProfileService)
+local Progress = require(ReplicatedStorage.Shared.Rules.Progress)
 local RewardService = require(script.Parent.RewardService)
 local RunJudge = require(script.Parent.RunJudge)
+local Settings = require(ReplicatedStorage.Shared.Rules.Settings)
 
 local MESSAGES_PER_SECOND = 8
 local MESSAGE_BURST = 24
@@ -52,9 +55,8 @@ function LevelSessionService.start()
 	end
 	local runEvent, profileEvent, resultEvent = remote(Net.run), remote(Net.profile), remote(Net.result)
 
-	local function finish(player: Player, run: RunJudge.Run, claim: unknown, now: number)
+	local function finish(player: Player, profile: Net.Profile, run: RunJudge.Run, claim: unknown, now: number)
 		local verdict = RunJudge.finish(run, claim, now)
-		local profile = ProfileService.get(player)
 		if verdict then
 			resultEvent:FireClient(player, RewardService.award(profile, run.level, verdict))
 			return
@@ -79,12 +81,26 @@ function LevelSessionService.start()
 			return
 		end
 
+		local profile = ProfileService.get(player)
+		if not profile then
+			return -- sent as soon as it has loaded
+		end
 		if kind == "hello" then
-			profileEvent:FireClient(player, ProfileService.get(player))
+			profileEvent:FireClient(player, profile)
 			return
 		elseif kind == "start" then
 			local level = if type(value) == "number" then LevelRegistry[value] else nil
-			session.run = if level then RunJudge.new(level) else nil
+			local open = level ~= nil and Progress.isOpen(profile, level.number)
+			session.run = if level and open then RunJudge.new(level) else nil
+			return
+		elseif kind == "buy" or kind == "equip" then
+			local change = if kind == "buy" then GarageService.buy else GarageService.equip
+			change(profile, value)
+			-- Sent even if nothing changed, so that the device stops waiting.
+			profileEvent:FireClient(player, profile)
+			return
+		elseif kind == "settings" then
+			profile.settings = Settings.clean(value)
 			return
 		end
 
@@ -101,13 +117,16 @@ function LevelSessionService.start()
 		elseif kind == "checkpoint" and type(value) == "number" then
 			RunJudge.checkpoint(run, value, now)
 		elseif kind == "finish" and not run.over then
-			finish(player, run, value, now)
+			finish(player, profile, run, value, now)
 		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
 		sessions[player] = nil
-		ProfileService.forget(player)
+	end)
+
+	ProfileService.start(function(player: Player, profile: Net.Profile)
+		profileEvent:FireClient(player, profile)
 	end)
 
 	-- Last, so that a device that finds the folder finds everything in it.
