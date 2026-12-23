@@ -5,12 +5,14 @@
 | Path | What it holds |
 |---|---|
 | `src/shared/Physics` | The bike simulation and collision. No Roblox instances, so it can be tested anywhere |
-| `src/shared/Levels` | Track data, the pen that draws tracks, and a check for mistakes |
-| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`) |
-| `src/client/Controllers` | Riding, camera, input, effects |
-| `src/client/Builders` | Bike, level and scenery, built from parts |
-| `src/client/UI` | HUD, panels, touch buttons |
-| `src/server` | Player setup now; coins, saves and records later |
+| `src/shared/Levels` | Every level, the pen that draws tracks, and a check for mistakes |
+| `src/shared/Rules` | Star ratings |
+| `src/shared/Net.luau` | Everything the server and devices say to each other |
+| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`) |
+| `src/client/Controllers` | Riding, camera, input, effects, talking to the server |
+| `src/client/Builders` | Bike, level, obstacles and scenery, built from parts |
+| `src/client/UI` | HUD, level picker, results, touch buttons |
+| `src/server` | Judges runs and pays out coins and stars |
 | `tests` | Checks that run without Roblox |
 
 ## Decisions
@@ -23,8 +25,21 @@ give the same ride.
 **The ride runs on the player's device.** That is what makes it respond at once.
 Each device builds its own copy of the level, so players cannot touch each
 other's bikes, obstacles or checkpoints. It also means the server must not
-believe a time it is told: from Phase 2 the server will check runs, and Phase 7
-can replay recorded inputs through the same simulation.
+believe what it is told.
+
+**The server judges every run** (`RunJudge`). It times the run with its own
+clock, checks that every checkpoint was passed no sooner than a bike could get
+there, counts each coin once, and caps stunts. A device's own time is used only
+if it is within a second or so of the server's. A cheat could still shave a
+little off a believable time, or claim coins and stunts it did not earn, up to
+those limits. That is good enough for personal bests. Public leaderboards
+(Phase 7) need more, such as replaying recorded inputs on the server.
+
+**Obstacles are a function of time.** Where a moving obstacle is depends only on
+how long it is since the bike last set off, so it is in the same place on every
+try.
+
+**All five levels are open from the start** until progress can be saved.
 
 **Builders live with the client**, not in ServerStorage,
 because the server never builds a level.
@@ -33,7 +48,7 @@ because the server never builds a level.
 
 ## Making a track
 
-A track is drawn like a line with a pen. See `src/shared/Levels/TestTrack.luau`.
+A track is drawn like a line with a pen. See `src/shared/Levels/World1`.
 
 ```lua
 TrackBuilder.new("id", "Name", startX, startY)
@@ -45,13 +60,23 @@ TrackBuilder.new("id", "Name", startX, startY)
 	:gap(8, 0, "wood")     -- the next piece is a boardwalk
 	:checkpoint()          -- leave room to speed up after it
 	:loop(11)              -- on level ground, with a run-up of about 70 studs/s
+	:coins(5, 7)           -- 5 coins, 7 apart, above whatever comes next
+	:coinJump(4, 68, 0.6)  -- 4 coins along a jump that leaves here at 68 studs/s
+	:ramp(16, 4)           -- a wooden kicker standing on the ground
+	:bridge(10, 5, 0.4)    -- 10 planks, 5 long, that drop 0.4s after being touched
+	:gap(0.2, 0)           -- a bridge ends in thin air; this steps off it
 	:finish()
 	:straight(40)
 	:build()
 ```
 
-Then add it to the tests: `LevelValidator.check` finds mistakes, and
-`tests/bot.luau` proves the track can be finished.
+There are also `platform` (moving), `spring` and `bumper` (swinging), which are
+tested but not used in a level yet.
+
+Then list it in `src/shared/Levels/LevelRegistry.luau` with its star times. The
+tests ride every listed level: a good rider must earn three stars and every coin,
+and a clumsy one must be able to finish. `lune run tests/ride.luau 3` prints how
+level 3 rides, which helps when choosing star times.
 
 A full-speed bike covers about 80 studs a second, so 30 seconds of riding is
 roughly 1,800 to 2,400 studs.
@@ -60,9 +85,9 @@ roughly 1,800 to 2,400 studs.
 
 | Phase | State |
 |---|---|
-| 1. Playable physics prototype | Built. Waiting for a feel test on a real device |
-| 2. Core game: obstacles, timers, stars, coins, levels 1 to 5 | Not started |
-| 3. Visual polish: menus, results, sound | Partly early: bike, rider, HUD and beach scenery exist. No menus or sound |
+| 1. Playable physics prototype | Done |
+| 2. Core game: obstacles, timers, stars, coins, levels 1 to 5 | Built. Waiting for a test on a real device |
+| 3. Visual polish: menus, results, sound | Partly early: bike, rider, HUD, beach scenery, a plain level picker and results screen exist. No main menu or sound |
 | 4. Progression: saving, garage, settings | Not started |
 | 5. The other 45 levels and four worlds | Not started |
 | 6. Shop | Not started. Needs product IDs |

@@ -171,6 +171,7 @@ function UIComponents.stars(parent: Instance, size: number, position: UDim2, anc
 	local labels: { TextLabel } = {}
 	for index = 1, 3 do
 		local label = UIComponents.label(holder, "★", size, UDim2.fromOffset(size, size), UDim2.fromOffset(size * 1.15 * (index - 1), 0))
+		label.Name = `Star{index}`
 		label.TextColor3 = Theme.UI.emptyStar
 		labels[index] = label
 	end

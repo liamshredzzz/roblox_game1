@@ -170,6 +170,12 @@ test("the finish shows the time and the server pays out", function()
 	assert(ride.coins > 0, "collected no coins")
 	assert(profile.coins >= 50 + 20 * record.stars + ride.coins, `only {profile.coins} coins`)
 	assert(shows(results, `+{profile.coins} coins`) and shows(results, "NEW BEST TIME!"), "results do not match")
+	require("@lune/task").wait(0.8)
+	local lit = harness.shared("Config/Theme").UI.yellow
+	for star = 1, 3 do
+		local label = results:FindFirstChild("Star" .. star, true)
+		assert((label.TextColor3 == lit) == (star <= record.stars), `star {star} is wrong`)
+	end
 end)
 
 test("a retry has a fresh clock, and pays the replay amount", function()

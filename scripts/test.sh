@@ -16,6 +16,16 @@ else
 	echo "Types: skipped (luau-lsp is not installed)"
 fi
 
-for suite in physics levels rules client; do
-	lune run "tests/$suite.luau"
+# The suites do not depend on each other, so they run side by side.
+running=()
+suites=(physics levels rules client)
+for suite in "${suites[@]}"; do
+	lune run "tests/$suite.luau" >"build/$suite.log" 2>&1 &
+	running+=($!)
 done
+failed=0
+for index in "${!suites[@]}"; do
+	wait "${running[$index]}" || failed=1
+	cat "build/${suites[$index]}.log"
+done
+exit "$failed"

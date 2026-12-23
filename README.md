@@ -3,8 +3,9 @@
 A side-scrolling motorcycle stunt game for Roblox: ride, jump, flip, crash and
 try again.
 
-**Status: Phase 1, a playable prototype.** One bike, one test track, keyboard,
-touch and gamepad controls. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
+**Status: Phase 2, the core game.** The first five levels, with checkpoints, star
+times, coins and stunts, on keyboard, touch and gamepad. Coins and stars are not
+saved yet: they last until the player leaves. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
 and what comes next.
 
 ## Playing
@@ -33,7 +34,7 @@ Every change merged to `main` is tested, built with [Rojo](https://rojo.space) a
 - Publishing fails while the game is open in Roblox Studio. Close Studio, then
   re-run the failed job.
 
-To check which version is running, pause the game: it is written under the panel.
+To check which version is running, pause the game: it is written at the bottom of the panel.
 
 ## Opening it in Roblox Studio (optional)
 
