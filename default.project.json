@@ -1,5 +1,5 @@
 {
-  "name": "roblox_game1",
+  "name": "FlipRush",
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -8,32 +8,36 @@
     "ServerScriptService": {
       "Server": { "$path": "src/server" }
     },
+    "StarterPlayer": {
+      "$properties": {
+        "DevTouchMovementMode": "Scriptable",
+        "DevComputerMovementMode": "Scriptable"
+      },
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "Players": {
+      "$properties": { "CharacterAutoLoads": false }
+    },
+    "StarterGui": {
+      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+    },
     "Lighting": {
       "$properties": {
-        "ClockTime": 14,
-        "Brightness": 2
+        "ClockTime": 13.5,
+        "GeographicLatitude": 41.7,
+        "Brightness": 2.2,
+        "Ambient": [0.52, 0.55, 0.62],
+        "OutdoorAmbient": [0.6, 0.63, 0.7],
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0,
+        "EnvironmentSpecularScale": 0,
+        "FogEnd": 100000
       }
     },
     "Workspace": {
-      "Baseplate": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "Size": [256, 16, 256],
-          "Position": [0, -8, 0],
-          "Color": [0.36, 0.6, 0.34],
-          "Material": "Grass"
-        }
-      },
-      "Spawn": {
-        "$className": "SpawnLocation",
-        "$properties": {
-          "Anchored": true,
-          "Size": [12, 1, 12],
-          "Position": [0, 0.5, 0],
-          "Color": [0.9, 0.9, 0.95]
-        }
-      }
+      "$properties": { "StreamingEnabled": false }
     }
   }
 }

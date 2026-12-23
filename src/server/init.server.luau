@@ -1,8 +1,8 @@
 --!strict
--- Server entry point: score first, so it is ready before a coin can be touched.
+-- Nothing yet for the server to decide: each player rides alone, on a track that
+-- exists only on their own device. Coins, saves and records arrive in Phase 2
+-- onward, and will be decided here.
 
-local Scores = require(script.Scores)
-local TestLevel = require(script.TestLevel)
+local Players = game:GetService("Players")
 
-Scores.start()
-TestLevel.build()
+Players.CharacterAutoLoads = false -- players are the bike, not an avatar

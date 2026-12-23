@@ -1,21 +1,51 @@
-# roblox_game1
+# Flip Rush
 
-A Roblox game kept as code. Every change merged to `main` is built with
-[Rojo](https://rojo.space) and published to Roblox automatically.
+A side-scrolling motorcycle stunt game for Roblox: ride, jump, flip, crash and
+try again.
 
-## Setup
+**Status: Phase 1, a playable prototype.** One bike, one test track, keyboard,
+touch and gamepad controls. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
+and what comes next.
 
-- `ROBLOX_PLACE_ID` in `.github/workflows/roblox.yml`: the Place ID to publish to.
-  Publishing overwrites whatever is in that place.
-- `ROBLOX_API_KEY` as an Actions secret: a key owned by a user account (not a group),
-  limited to that game, with `universe:publish`. Never commit it.
+## Playing
 
-## Layout
+| | Keyboard | Touch | Gamepad |
+|---|---|---|---|
+| Go | W or Up | GO | RT or A |
+| Brake, then reverse | S or Down | BRAKE | LT or X |
+| Lean back | A or Left | LEAN BACK | Left stick or D-pad |
+| Lean forward | D or Right | LEAN FWD | Left stick or D-pad |
+| Last checkpoint | R | Round arrow, top right | Y |
+| Pause | P | Pause, top left | Start |
 
-- `default.project.json`: the ground, spawn point and lighting, and where the code goes
-- `src/server`: game rules and the level
-- `src/shared`: code the server and players' devices both use
-- `scripts/publish.sh`: uploads the built game to Roblox
+Escape always opens Roblox's own menu; games cannot change that. The ride pauses
+while it is open.
 
-Meshes made with EditableMesh, unions, and SurfaceAppearance textures can't be
-published this way. They have to be published from Roblox Studio.
+## Getting it onto Roblox
+
+Every change merged to `main` is tested, built with [Rojo](https://rojo.space) and
+**published to the live game automatically**. Nothing needs Roblox Studio.
+
+- `ROBLOX_PLACE_ID` in `.github/workflows/roblox.yml` is the game it publishes to.
+  Publishing overwrites whatever is there.
+- `ROBLOX_API_KEY` is an Actions secret: a key owned by a user account (not a
+  group), limited to that game, with `universe:publish`. Never commit it.
+- Publishing fails while the game is open in Roblox Studio. Close Studio, then
+  re-run the failed job.
+
+To check which version is running, pause the game: it is written under the panel.
+
+## Opening it in Roblox Studio (optional)
+
+1. Open the latest run on the repository's Actions page and download `game`
+   from the bottom of the page. Unzip it to get `game.rbxl`.
+2. Open that file in Studio and press Play.
+3. To try touch controls there, turn on the device emulator in the Test tab.
+
+To edit with live updates instead, install Rojo, run `rojo serve`, and connect
+from the Rojo plugin in Studio.
+
+## Not possible with automatic publishing
+
+Meshes made with EditableMesh, unions and SurfaceAppearance textures have to be
+published from Studio, so the game is built from plain parts.

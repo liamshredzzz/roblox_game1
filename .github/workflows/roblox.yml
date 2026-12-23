@@ -13,6 +13,8 @@ env:
   # The place that main is published to. Publishing overwrites it.
   ROBLOX_PLACE_ID: "87092318222354"
   ROJO_VERSION: "7.7.1"
+  LUNE_VERSION: "0.11.2"
+  LUAU_LSP_VERSION: "1.71.0"
 
 jobs:
   build:
@@ -21,21 +23,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rojo
+      - name: Install tools
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "v$ROJO_VERSION" --repo rojo-rbx/rojo \
-            --pattern "rojo-$ROJO_VERSION-linux-x86_64.zip" --output "$RUNNER_TEMP/rojo.zip"
-          unzip -q "$RUNNER_TEMP/rojo.zip" -d "$RUNNER_TEMP/rojo"
-          chmod +x "$RUNNER_TEMP/rojo/rojo"
-          echo "$RUNNER_TEMP/rojo" >> "$GITHUB_PATH"
+          install_tool() { # repository, tag, file, program
+            gh release download "$2" --repo "$1" --pattern "$3" --output "$RUNNER_TEMP/$4.zip"
+            unzip -q "$RUNNER_TEMP/$4.zip" -d "$RUNNER_TEMP/tools"
+            chmod +x "$RUNNER_TEMP/tools/$4"
+          }
+          install_tool rojo-rbx/rojo "v$ROJO_VERSION" "rojo-$ROJO_VERSION-linux-x86_64.zip" rojo
+          install_tool lune-org/lune "v$LUNE_VERSION" "lune-$LUNE_VERSION-linux-x86_64.zip" lune
+          install_tool JohnnyMorganz/luau-lsp "$LUAU_LSP_VERSION" luau-lsp-linux-x86_64.zip luau-lsp
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+          mkdir -p build
+          curl --fail --silent --show-error --location --output build/globalTypes.d.luau \
+            "https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/$LUAU_LSP_VERSION/scripts/globalTypes.d.luau"
+
+      - name: Test
+        run: scripts/test.sh
 
       - name: Build the game
         run: |
           sed -i "s/version = \"dev\"/version = \"${GITHUB_SHA::7}\"/" src/shared/BuildInfo.luau
           grep -q "${GITHUB_SHA::7}" src/shared/BuildInfo.luau
-          mkdir -p build
           rojo build default.project.json --output build/game.rbxl
 
       - uses: actions/upload-artifact@v4
