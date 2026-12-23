@@ -23,6 +23,7 @@ the track can no longer be finished.
 | Slowed by curves and ramps | `compressionDamping` down |
 | Weak on hills | `hillAssist` up |
 | Unfair about crashes | `helmetCrashSpeed` up |
+| Quick to give up on a stuck bike | `strandedSeconds` up |
 
 Two limits:
 

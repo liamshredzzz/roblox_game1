@@ -53,7 +53,8 @@ export type State = {
 	rear: Wheel,
 	front: Wheel,
 	loopSides: { LoopSide },
-	touched: { [number]: number }, -- when each collapsing obstacle was first ridden on
+	touched: { [number]: number }, -- when each obstacle was first ridden on or set off
+	chases: { [number]: number }, -- how far each chase under way has come
 	crashed: boolean,
 	airTime: number,
 	groundTime: number,
@@ -61,6 +62,7 @@ export type State = {
 	jumpTurn: number,
 	jumpTime: number,
 	stuckTime: number,
+	strandedTime: number,
 	wheelieTime: number,
 	sinceLaunch: number,
 	events: { Event },
@@ -75,9 +77,12 @@ local REST_HEIGHT = config.wheelRadius
 	- config.wheelY
 	- config.gravity / 2 / config.springStiffness
 
+local BOULDER_RADIUS = 6
+
 local MotorcycleSimulation = {
 	TICK = 1 / config.ticksPerSecond,
 	REST_HEIGHT = REST_HEIGHT,
+	BOULDER_RADIUS = BOULDER_RADIUS,
 }
 
 local function createWheel(x: number): Wheel
@@ -102,12 +107,14 @@ function MotorcycleSimulation.spawn(geometry: Geometry, x: number, groundY: numb
 		front = createWheel(config.wheelX),
 		loopSides = loopSides,
 		touched = {},
+		chases = {},
 		crashed = false,
 		airTime = 0,
 		groundTime = 1,
 		jumpTurn = 0,
 		jumpTime = 0,
 		stuckTime = 0,
+		strandedTime = 0,
 		wheelieTime = 0,
 		sinceLaunch = 1,
 		events = {},
@@ -428,11 +435,65 @@ local function stepLoops(state: State, geometry: Geometry)
 	end
 end
 
+local TRIGGER_PASSED = 10 -- nothing further behind the rider than this is set off
+
+local function stepTriggers(state: State, geometry: Geometry)
+	for _, trigger in geometry.triggers do
+		local off = trigger.x - state.x
+		if off <= trigger.ahead and off > -TRIGGER_PASSED and not state.touched[trigger.mover] then
+			state.touched[trigger.mover] = state.time
+		end
+	end
+end
+
+local AVALANCHE_BITE = 2 -- how far into the snow a rider can be and get away
+
+-- Whatever is chasing the rider moves at its own speed, but never falls so far
+-- back that it is forgotten. A chase starts afresh from every checkpoint.
+local function stepChases(state: State, geometry: Geometry)
+	for index, chase in geometry.chases do
+		if state.x < chase.from or state.x > chase.to then
+			state.chases[index] = nil
+			continue
+		end
+		local tick = 1 / config.ticksPerSecond
+		-- Going round a loop gets the rider no further, so the chase holds off.
+		for _, loop in geometry.loops do
+			if math.abs(state.x - loop.x) < loop.radius + 5 then
+				tick *= 0.1
+			end
+		end
+		if chase.kind == "lava" then
+			local floor = CollisionGeometry.chaseHeight(chase, state.x) - chase.lead
+			local level = math.max((state.chases[index] or floor) + chase.speed * tick, floor)
+			state.chases[index] = level
+			if state.y - REST_HEIGHT < level then
+				crash(state, "hazard", 0)
+			end
+		else
+			local front = math.max((state.chases[index] or -math.huge) + chase.speed * tick, state.x - chase.lead)
+			state.chases[index] = front
+			local ground = CollisionGeometry.chaseHeight(chase, front)
+			if chase.kind == "avalanche" then
+				if front - AVALANCHE_BITE > state.x then
+					crash(state, "hazard", 0)
+				end
+			elseif front > state.x and front - 2 * BOULDER_RADIUS < state.x and state.y < ground + 2 * BOULDER_RADIUS then
+				crash(state, "hazard", 0)
+			end
+		end
+	end
+end
+
 -- Advances one tick. Events from the tick are appended to state.events, which
 -- the caller empties.
 function MotorcycleSimulation.tick(state: State, geometry: Geometry, input: Input)
 	local lean = if state.crashed then 0 else input.lean
 
+	stepTriggers(state, geometry)
+	if not state.crashed then
+		stepChases(state, geometry)
+	end
 	for _ = 1, config.substepsPerTick do
 		local fallSpeed = -state.vy
 		state.time += STEP
@@ -451,6 +512,16 @@ function MotorcycleSimulation.tick(state: State, geometry: Geometry, input: Inpu
 		state.x += state.vx * STEP
 		state.y += state.vy * STEP
 		state.angle += state.spin * STEP
+
+		-- Full throttle and going nowhere: wedged against a wall or across a gap
+		if not input.throttle or math.abs(state.vx) > 1 then
+			state.strandedTime = 0
+		elseif grounded then
+			state.strandedTime += STEP
+			if state.strandedTime > config.strandedSeconds then
+				crash(state, "stuck", 0)
+			end
+		end
 
 		if riderTouching then
 			state.stuckTime += STEP

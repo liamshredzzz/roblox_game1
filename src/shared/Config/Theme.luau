@@ -1,6 +1,6 @@
 --!strict
--- Every colour, font and spacing value in the game. Nothing else should name a
--- colour of its own.
+-- Every colour, font and spacing value in the game, except the colours of the
+-- worlds, which are in WorldTheme, and of bikes, in BikeConfig.
 
 local hex = Color3.fromHex
 
@@ -68,24 +68,5 @@ return table.freeze({
 		pants = hex("#27374A"),
 		gloves = hex("#26303B"),
 		boots = hex("#343B45"),
-	}),
-
-	World = table.freeze({
-		SunshineShores = table.freeze({
-			skyTop = hex("#62C9F5"),
-			skyBottom = hex("#C5F2FF"),
-			oceanLight = hex("#45C9D9"),
-			oceanDark = hex("#258BAA"),
-			grassHighlight = hex("#A3DF52"),
-			grass = hex("#65B83E"),
-			grassShadow = hex("#377A36"),
-			ground = hex("#D69D59"),
-			groundShadow = hex("#A86B39"),
-			sand = hex("#F5D990"),
-			wood = hex("#BF824B"),
-			woodDark = hex("#79502E"),
-			cloud = hex("#F9FDFF"),
-			palm = hex("#308C52"),
-		}),
 	}),
 })

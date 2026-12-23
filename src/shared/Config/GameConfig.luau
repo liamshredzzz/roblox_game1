@@ -11,6 +11,11 @@ return table.freeze({
 		leadSlow = 8,
 		leadFast = 15,
 		leadMenu = -13,
+		-- With something close behind, look back far enough to see it
+		leadChased = -3,
+		zoomChased = 0.32,
+		dropChased = 9, -- how far to look down at rising lava
+		chasedSpeed = 1.6,
 		height = 4.5,
 		followSpeed = 8, -- how quickly it catches up vertically
 		leadSpeed = 2.5,

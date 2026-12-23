@@ -10,6 +10,7 @@
 local ObstacleMotion = require(script.Parent.ObstacleMotion)
 
 local CELL = 8
+local MOVER_CELL = 32
 local SAME_DIRECTION = 0.8 -- contacts closer than this in angle count as one
 local BEHIND = 0.45 -- how far inside a surface a circle's centre is still pushed out
 
@@ -54,7 +55,8 @@ export type Segment = {
 export type Mover = {
 	x: number,
 	y: number,
-	reach: number, -- how far from the pivot any part of it can ever be
+	left: number, -- the furthest that any part of it ever gets
+	right: number,
 	segments: { Segment },
 	motion: ObstacleMotion.Motion,
 }
@@ -64,6 +66,19 @@ export type Moment = {
 	time: number,
 	loopSides: { LoopSide },
 	touched: { [number]: number }, -- when each collapsing obstacle was first touched
+}
+
+-- Something that comes after the rider: a boulder, an avalanche or rising lava.
+-- It sets off when the rider is between from and to, and keeps up well enough
+-- to stay in sight.
+export type Chase = {
+	kind: "boulder" | "avalanche" | "lava",
+	from: number,
+	to: number,
+	speed: number,
+	lead: number, -- how far behind (or below) it starts, and at most ever is
+	-- Height of the track every CHASE_SAMPLE studs from `from`
+	heights: { number },
 }
 
 export type Contact = {
@@ -81,13 +96,18 @@ export type Contact = {
 export type Geometry = {
 	columns: { [number]: { Segment } },
 	movers: { Mover },
+	moverColumns: { [number]: { number } },
+	triggers: { { mover: number, x: number, ahead: number } }, -- set off by the rider coming close
 	loops: { Loop },
+	chases: { Chase },
 }
 
-local CollisionGeometry = {}
+local CollisionGeometry = {
+	CHASE_SAMPLE = 4,
+}
 
 function CollisionGeometry.new(): Geometry
-	return { columns = {}, movers = {}, loops = {} }
+	return { columns = {}, movers = {}, moverColumns = {}, triggers = {}, loops = {}, chases = {} }
 end
 
 local function createSegment(a: Point, b: Point, surface: Surface): Segment?
@@ -157,21 +177,51 @@ function CollisionGeometry.addMover(
 	for _, point in points do
 		reach = math.max(reach, math.sqrt(point.x ^ 2 + point.y ^ 2))
 	end
+	local left, right = x - reach, x + reach
 	if motion.kind == "slide" then
-		reach += math.sqrt(motion.dx ^ 2 + motion.dy ^ 2)
+		left += math.min(0, motion.dx)
+		right += math.max(0, motion.dx)
+	elseif motion.kind == "run" then
+		right += motion.distance
 	end
 	table.insert(geometry.movers, {
 		x = x,
 		y = y,
-		reach = reach,
+		left = left,
+		right = right,
 		segments = createSegments(points, true, options),
 		motion = motion,
 	})
-	return #geometry.movers
+	local number = #geometry.movers
+	for column = math.floor(left / MOVER_CELL), math.floor(right / MOVER_CELL) do
+		local list = geometry.moverColumns[column]
+		if not list then
+			list = {}
+			geometry.moverColumns[column] = list
+		end
+		table.insert(list, number)
+	end
+	local ahead = ObstacleMotion.trigger(motion)
+	if ahead then
+		table.insert(geometry.triggers, { mover = number, x = x, ahead = ahead })
+	end
+	return number
 end
 
 function CollisionGeometry.addLoop(geometry: Geometry, loop: Loop)
 	table.insert(geometry.loops, loop)
+end
+
+function CollisionGeometry.addChase(geometry: Geometry, chase: Chase)
+	table.insert(geometry.chases, chase)
+end
+
+-- The height of the track under a chase at x.
+function CollisionGeometry.chaseHeight(chase: Chase, x: number): number
+	local at = math.clamp((x - chase.from) / CollisionGeometry.CHASE_SAMPLE + 1, 1, #chase.heights)
+	local index = math.min(math.floor(at), #chase.heights - 1)
+	local a, b = chase.heights[index], chase.heights[index + 1]
+	return a + (b - a) * (at - index)
 end
 
 local LOOP_SURFACE: Surface = { grip = 1, hazard = false, launchX = 0, launchY = 0, flow = 0 }
@@ -259,6 +309,9 @@ local function testMover(
 	found: { Contact }
 )
 	local time, touchedAt = moment.time, moment.touched[index]
+	if not ObstacleMotion.isSolid(mover.motion, time, touchedAt) then
+		return
+	end
 	local shiftX, shiftY, turn = ObstacleMotion.pose(mover.motion, time, touchedAt)
 	local cos, sin = math.cos(turn), math.sin(turn)
 	local originX, originY = mover.x + shiftX, mover.y + shiftY
@@ -318,9 +371,19 @@ function CollisionGeometry.query(
 		testLoop(loop, moment.loopSides[index], x, y, radius, found)
 	end
 
-	for index, mover in geometry.movers do
-		if math.abs(x - mover.x) < mover.reach + radius then
-			testMover(mover, index, x, y, radius, moment, found)
+	-- A mover is listed in every column it can reach, and a circle that straddles
+	-- two columns must not meet it twice.
+	local firstColumn, lastColumn = math.floor((x - radius) / MOVER_CELL), math.floor((x + radius) / MOVER_CELL)
+	for column = firstColumn, lastColumn do
+		local list = geometry.moverColumns[column]
+		if list then
+			for _, index in list do
+				local mover = geometry.movers[index]
+				local met = column > firstColumn and math.floor(mover.left / MOVER_CELL) < column
+				if not met and x + radius > mover.left and x - radius < mover.right then
+					testMover(mover, index, x, y, radius, moment, found)
+				end
+			end
 		end
 	end
 

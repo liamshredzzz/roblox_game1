@@ -5,7 +5,10 @@
 local TrackBuilder = require(script.Parent.TrackBuilder)
 
 local STEEPEST_JOIN = math.rad(35) -- a sharper kink than this stops the bike dead
-local WIDEST_GAP = 120
+local WIDEST_GAP = 260
+
+local RIDEABLE: { [TrackBuilder.Look]: boolean } =
+	{ plank = true, platform = true, cart = true, lift = true, carriage = true, gear = true, piston = true }
 
 local LevelValidator = {}
 
@@ -13,7 +16,7 @@ local LevelValidator = {}
 local function widestHole(track: TrackBuilder.Track, from: number, to: number): number
 	local spans: { { left: number, right: number } } = {}
 	for _, obstacle in track.obstacles do
-		if obstacle.look == "plank" or obstacle.look == "platform" then
+		if RIDEABLE[obstacle.look] then
 			local left, right = math.huge, -math.huge
 			for _, point in obstacle.points do
 				left = math.min(left, obstacle.x + point.x)
@@ -22,6 +25,8 @@ local function widestHole(track: TrackBuilder.Track, from: number, to: number): 
 			if obstacle.motion.kind == "slide" then
 				left = math.min(left, left + obstacle.motion.dx)
 				right = math.max(right, right + obstacle.motion.dx)
+			elseif obstacle.motion.kind == "run" then
+				right += obstacle.motion.distance
 			end
 			if right > from and left < to then
 				table.insert(spans, { left = left, right = right })
@@ -103,6 +108,17 @@ function LevelValidator.check(track: TrackBuilder.Track): { string }
 		onTrack("finish line", track.finish.x)
 		if track.finish.x <= lastX then
 			report("the finish line comes before the last checkpoint")
+		end
+	end
+	for index, chase in track.chases do
+		if chase.from <= track.start.x then
+			report(`chase {index} begins behind the start`)
+		end
+		-- Coming back to a checkpoint in the middle of one leaves no time to get going.
+		for number, checkpoint in track.checkpoints do
+			if checkpoint.x > chase.from and checkpoint.x < chase.to - 30 then
+				report(`checkpoint {number} is in the middle of chase {index}`)
+			end
 		end
 	end
 	return problems

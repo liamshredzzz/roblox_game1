@@ -14,7 +14,7 @@ installed. GitHub runs it on every pull request and before every publish.
   first five levels, and fails if one is not clearly harder than the last.
 - `tests/levels.luau` rides every level with a good rider and a clumsy one, from
   the start and from every checkpoint, and lands every flip that Flip School
-  asks for.
+  asks for. It checks one world, or a range of levels, if told which.
 - `tests/rules.luau` tries to cheat the server, and checks what runs earn,
   what is unlocked, what bikes cost, and that saves survive failures, a second
   server, a dead server and damaged data.
@@ -42,6 +42,11 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The garage: the bike is lit well and nothing covers it
 - [ ] Settings: the sliders follow a thumb
 - [ ] Falling planks and coins look right
+- [ ] Each world looks right: canyon, snow, factory and volcano, with snow and ash
+- [ ] Warnings are seen in time: presses, falling icicles and rocks, dynamite
+- [ ] Moving platforms, trains and lifts feel fair to land on
+- [ ] Being chased is exciting, not unfair
+- [ ] The longest levels (7, 25, 30 and 50) are smooth on an older tablet
 - [ ] The server accepts real runs, on a slow connection too
 - [ ] The ride is smooth, with no stutter
 - [ ] The Roblox menu pauses the ride

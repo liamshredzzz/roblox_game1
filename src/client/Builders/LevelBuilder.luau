@@ -1,14 +1,16 @@
 --!strict
--- Turns a track into something to look at: ground, boardwalks, loops, flags,
--- signs and the plants beside the track. What the bike collides with comes from
+-- Turns a track into something to look at: ground, boardwalks, ice, belts, loops,
+-- flags and signs. Plants and props are in DecorationBuilder. What the bike collides with comes from
 -- the same data, in shared/Levels/TrackBuilder.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CollisionGeometry = require(ReplicatedStorage.Shared.Physics.CollisionGeometry)
+local DecorationBuilder = require(script.Parent.DecorationBuilder)
 local PartKit = require(script.Parent.PartKit)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local TrackBuilder = require(ReplicatedStorage.Shared.Levels.TrackBuilder)
+local WorldTheme = require(ReplicatedStorage.Shared.Config.WorldTheme)
 
 type Track = TrackBuilder.Track
 type Chain = TrackBuilder.Chain
@@ -22,7 +24,15 @@ local MIDDLE = (FRONT + BACK) / 2
 local DEPTH = FRONT - BACK
 local TURF = 1.5
 
-local palette = Theme.World.SunshineShores
+local TURBO_WORKS = 4
+local LAVA_WORLD = 5
+local WATER_WORLD = 3
+local POOL_DEPTH = 12 -- from the lower side of a gap to the lava or water in it
+
+-- Of the level being built
+local palette = WorldTheme[1]
+local world = 1
+
 local PLAIN: PartKit.Options = { shadow = false }
 
 export type Checkpoint = {
@@ -83,10 +93,15 @@ end
 
 local function buildGround(folder: Instance, track: Track, chain: Chain, random: Random)
 	local top = simplify(chain.top)
+	local ice = chain.style == "ice"
+	local extras = palette.extras
+	local turf = if ice then extras.ice or palette.turfShadow else palette.turf
+	local highlight = if ice then extras.iceHighlight or palette.turfHighlight else palette.turfHighlight
+	local earthColor = if ice then extras.iceShadow or palette.earth else palette.earth
 	for index = 2, #top do
 		local a, b = top[index - 1], top[index]
-		slab(folder, a, b, TURF, 0, 0.15, MIDDLE + 0.2, DEPTH + 0.4, palette.grass)
-		slab(folder, a, b, 0.42, 0.02, 0.1, MIDDLE + 0.35, DEPTH + 0.5, palette.grassHighlight)
+		slab(folder, a, b, TURF, 0, 0.15, MIDDLE + 0.2, DEPTH + 0.4, turf)
+		slab(folder, a, b, 0.42, 0.02, 0.1, MIDDLE + 0.35, DEPTH + 0.5, highlight)
 
 		-- Earth below. The turf hides small steps; long slopes need a wedge.
 		local low, high = math.min(a.y, b.y), math.max(a.y, b.y)
@@ -95,7 +110,7 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 			folder,
 			Vector3.new(b.x - a.x, earth - track.bottom, DEPTH),
 			CFrame.new((a.x + b.x) / 2, (earth + track.bottom) / 2, MIDDLE),
-			palette.ground
+			earthColor
 		)
 		if high - low > 1 then
 			local corner = if a.y < b.y then b else a
@@ -106,25 +121,31 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 				Vector2.new(corner.x, high - 0.4),
 				MIDDLE,
 				DEPTH,
-				palette.ground
+				earthColor
 			)
 		end
 	end
 
-	-- Stones in the cut face of the earth
+	-- Something in the cut face of the earth: stones, shine in ice, plates of metal
 	local x = chain.top[1].x + random:NextNumber(3, 9)
 	local last = chain.top[#chain.top].x
 	while x < last - 4 do
 		local _, y = TrackBuilder.surface(track, x)
 		local width = random:NextNumber(1.8, 4.5)
-		PartKit.blob(
-			folder,
-			Vector3.new(width, width * random:NextNumber(0.4, 0.65), 0.6),
-			CFrame.new(x, y - random:NextNumber(4.5, 17), FRONT),
-			palette.groundShadow,
-			PLAIN
-		)
-		x += random:NextNumber(6, 13)
+		local place = CFrame.new(x, y - random:NextNumber(4.5, 17), FRONT)
+		if ice then
+			PartKit.block(folder, Vector3.new(0.7, width * 2, 0.3), place * CFrame.Angles(0, 0, -0.6), highlight, PLAIN)
+		elseif world == TURBO_WORKS then
+			PartKit.block(folder, Vector3.new(width * 2, width * 1.5, 0.3), place, palette.stone, PLAIN)
+			PartKit.block(folder, Vector3.new(width * 2 - 0.8, 0.4, 0.4), place, palette.wood, PLAIN)
+		else
+			local blob = PartKit.blob(folder, Vector3.new(width, width * random:NextNumber(0.4, 0.65), 0.6), place, palette.stone, PLAIN)
+			if world == LAVA_WORLD and random:NextInteger(1, 3) == 1 then
+				blob.Color = extras.lavaGlow
+				blob.Material = Enum.Material.Neon
+			end
+		end
+		x += random:NextNumber(6, 13) * (if world == TURBO_WORKS then 1.8 else 1)
 	end
 end
 
@@ -158,6 +179,51 @@ local function buildBoardwalk(folder: Instance, track: Track, chain: Chain)
 			PartKit.block(folder, Vector3.new(1.1, height, 1.1), CFrame.new(x, y - thickness - height / 2, z), palette.woodDark)
 			PartKit.block(folder, Vector3.new(1.5, 0.5, 1.5), CFrame.new(x, y - thickness - 0.25, z), palette.wood)
 		end
+	end
+end
+
+-- A conveyor's bed and rollers. The arrows on it move, so ObstacleBuilder has them.
+local function buildBelt(folder: Instance, chain: Chain)
+	local rubber = palette.extras.rubber or palette.woodDark
+	for index = 2, #chain.top do
+		local a, b = chain.top[index - 1], chain.top[index]
+		slab(folder, a, b, 0.5, 0, 0.1, MIDDLE + 0.2, DEPTH - 3, rubber)
+		slab(folder, a, b, 1.3, -0.5, 0.05, MIDDLE, DEPTH - 3.6, palette.woodDark)
+		slab(folder, a, b, 0.4, -1.75, 0.1, MIDDLE + 0.2, DEPTH - 3, rubber)
+		for along = 0, math.floor((b.x - a.x) / 6) do
+			local x = a.x + 1.2 + along * 6
+			if x < b.x - 0.8 then
+				local y = a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+				PartKit.disc(folder, 0.75, 0.3, Vector3.new(x, y - 1.15, FRONT - 1.4), palette.wood, PLAIN)
+			end
+		end
+	end
+end
+
+-- Fills the gaps between solid ground with lava, or with icy water.
+local function buildPools(folder: Instance, track: Track)
+	local ends: CollisionGeometry.Point? = nil
+	local low = math.huge
+	local color = if world == LAVA_WORLD then palette.extras.lava else palette.extras.ice
+	local crust = if world == LAVA_WORLD then palette.extras.lavaYellow else palette.extras.iceHighlight
+	for _, chain in track.chains do
+		local first, last = chain.top[1], chain.top[#chain.top]
+		if chain.style == "wood" or chain.style == "belt" then
+			low = math.min(low, first.y, last.y)
+			continue
+		end
+		if ends and first.x - ends.x > 5 then
+			local top = math.min(low, ends.y, first.y) - POOL_DEPTH
+			local width, middle = first.x - ends.x, (first.x + ends.x) / 2
+			local pool = PartKit.block(folder, Vector3.new(width, 40, DEPTH), CFrame.new(middle, top - 20, MIDDLE - 0.1), color, PLAIN)
+			local shine = PartKit.block(folder, Vector3.new(width, 0.8, DEPTH), CFrame.new(middle, top - 0.3, MIDDLE), crust, PLAIN)
+			if world == LAVA_WORLD then
+				pool.Material = Enum.Material.Neon
+				shine.Material = Enum.Material.Neon
+			end
+		end
+		ends = last
+		low = math.huge
 	end
 end
 
@@ -248,7 +314,9 @@ local function buildSign(folder: Instance, sign: TrackBuilder.Sign)
 		)
 	end
 	PartKit.block(folder, Vector3.new(width + 0.6, 3.6, 0.5), CFrame.new(sign.x, sign.y + 7.2, z - 0.1), palette.woodDark)
-	local board = PartKit.block(folder, Vector3.new(width, 3, 0.6), CFrame.new(sign.x, sign.y + 7.2, z), palette.wood)
+	-- The last two worlds' pale metal and stone would hide the letters.
+	local color = if world >= TURBO_WORKS then Theme.UI.slate else palette.wood
+	local board = PartKit.block(folder, Vector3.new(width, 3, 0.6), CFrame.new(sign.x, sign.y + 7.2, z), color)
 	writeOn(board, sign.text, Theme.UI.cream)
 end
 
@@ -282,136 +350,9 @@ local function buildFinish(folder: Instance, marker: Marker)
 	writeOn(banner, "FINISH", Theme.UI.cream)
 end
 
-local function buildPalm(folder: Instance, x: number, y: number, z: number, random: Random)
-	local height = random:NextNumber(9, 14)
-	local bend = random:NextNumber(-2.5, 2.5)
-	local previous = Vector3.new(x, y - 0.5, z)
-	for step = 1, 5 do
-		local t = step / 5
-		local point = Vector3.new(x + bend * t * t, y + height * t, z)
-		PartKit.rod(folder, 0.62 - 0.05 * step, previous, point, if step % 2 == 0 then palette.woodDark else palette.wood)
-		previous = point
-	end
-	for index = 0, 6 do
-		local side = if index % 2 == 0 then 1 else -1
-		local droop = -0.15 - 0.17 * index
-		local length = random:NextNumber(5, 6.5)
-		local yaw = random:NextNumber(-0.5, 0.5)
-		PartKit.blob(
-			folder,
-			Vector3.new(length, 0.7, 1.7),
-			CFrame.new(previous) * CFrame.Angles(0, yaw, side * (droop + 0.35)) * CFrame.new(side * length * 0.45, 0, 0),
-			if index % 3 == 0 then palette.grass else palette.palm
-		)
-	end
-	for index = -1, 1 do
-		PartKit.ball(folder, 0.5, previous + Vector3.new(index * 0.7, -0.6, 0.5), palette.woodDark)
-	end
-end
-
-local function buildBush(folder: Instance, x: number, y: number, z: number, random: Random)
-	local size = random:NextNumber(1.6, 3)
-	PartKit.blob(folder, Vector3.new(size * 1.6, size * 1.3, size), CFrame.new(x, y + 0.3, z), palette.palm)
-	PartKit.blob(folder, Vector3.new(size * 1.1, size, size), CFrame.new(x + size * 0.7, y + 0.1, z + 0.5), palette.grassShadow)
-end
-
-local function buildUmbrella(folder: Instance, x: number, y: number, z: number)
-	PartKit.rod(folder, 0.16, Vector3.new(x, y, z), Vector3.new(x + 0.6, y + 6, z), Theme.UI.cream)
-	local lean = CFrame.new(x + 0.6, y + 5.6, z) * CFrame.Angles(0, 0, -0.1)
-	PartKit.blob(folder, Vector3.new(7, 2.6, 7), lean, Theme.UI.red)
-	PartKit.blob(folder, Vector3.new(3.4, 2.75, 7.1), lean, Theme.UI.cream)
-end
-
-local function buildSurfboard(folder: Instance, x: number, y: number, z: number, random: Random)
-	local colors = { Theme.UI.lightBlue, Theme.UI.yellow, Theme.UI.orange }
-	for index = 0, random:NextInteger(0, 1) do
-		local place = CFrame.new(x + index * 2.6, y + 3.6, z) * CFrame.Angles(0, 0, 0.12 - 0.2 * index)
-		PartKit.blob(folder, Vector3.new(2, 8.4, 0.6), place, colors[random:NextInteger(1, #colors)])
-		PartKit.blob(folder, Vector3.new(0.5, 7.6, 0.75), place, Theme.UI.cream, PLAIN)
-	end
-end
-
-local function buildShells(folder: Instance, x: number, y: number, z: number, random: Random)
-	for index = 0, 2 do
-		local size = random:NextNumber(0.6, 1)
-		PartKit.blob(
-			folder,
-			Vector3.new(size * 1.3, size, size),
-			CFrame.new(x + index * 1.7, y + size * 0.3, z + random:NextNumber(-0.8, 0.8)),
-			if index == 1 then palette.sand else Theme.UI.cream,
-			PLAIN
-		)
-	end
-end
-
-local function buildFence(folder: Instance, track: Track, x: number, z: number)
-	for index = 0, 3 do
-		local _, y = TrackBuilder.surface(track, x + index * 2.6)
-		PartKit.block(folder, Vector3.new(0.5, 3.2, 0.4), CFrame.new(x + index * 2.6, y + 1.4, z), palette.wood)
-	end
-	local _, startY = TrackBuilder.surface(track, x)
-	local _, endY = TrackBuilder.surface(track, x + 7.8)
-	for _, height in { 1.1, 2.2 } do
-		slab(folder, { x = x - 0.6, y = startY + height }, { x = x + 8.4, y = endY + height }, 0.45, 0.2, 0, z + 0.3, 0.3, palette.woodDark)
-	end
-end
-
--- Plants and props on the grass behind the riding line, away from anything the
--- rider needs to read.
-local function decorate(folder: Instance, track: Track, random: Random)
-	local x = track.chains[1].top[1].x + 6
-	local last = track.chains[#track.chains].top
-	local finish = last[#last].x - 6
-
-	local function clear(place: number): boolean
-		for _, sign in track.signs do
-			if math.abs(sign.x - place) < 13 then
-				return false
-			end
-		end
-		for _, loop in track.loops do
-			if math.abs(loop.x - place) < loop.radius + 8 then
-				return false
-			end
-		end
-		for _, checkpoint in track.checkpoints do
-			if math.abs(checkpoint.x + 2 - place) < 7 then
-				return false
-			end
-		end
-		for _, obstacle in track.obstacles do
-			if math.abs(obstacle.x - place) < 14 then
-				return false
-			end
-		end
-		return track.finish == nil or math.abs((track.finish :: Marker).x + 5 - place) > 12
-	end
-
-	while x < finish do
-		local chain = TrackBuilder.surface(track, x)
-		local ahead = TrackBuilder.surface(track, x + 9)
-		if chain and ahead == chain and chain.style == "ground" and clear(x) and clear(x + 8) then
-			local _, y = TrackBuilder.surface(track, x)
-			local kind = random:NextInteger(1, 12)
-			if kind <= 4 then
-				buildPalm(folder, x, y, random:NextNumber(-13, -10), random)
-			elseif kind <= 7 then
-				buildBush(folder, x, y, random:NextNumber(-13, -6), random)
-			elseif kind == 8 then
-				buildUmbrella(folder, x, y, -10)
-			elseif kind == 9 then
-				buildSurfboard(folder, x, y, -10, random)
-			elseif kind == 10 then
-				buildShells(folder, x, y, -5, random)
-			else
-				buildFence(folder, track, x, -11)
-			end
-		end
-		x += random:NextNumber(9, 19)
-	end
-end
-
-function LevelBuilder.build(track: Track, parent: Instance): Level
+function LevelBuilder.build(track: Track, parent: Instance, worldNumber: number): Level
+	world = worldNumber
+	palette = WorldTheme[world]
 	local folder = Instance.new("Folder")
 	folder.Name = "Level"
 	-- The same seed every time, so that a level always looks the same.
@@ -420,6 +361,8 @@ function LevelBuilder.build(track: Track, parent: Instance): Level
 	for _, chain in track.chains do
 		if chain.style == "wood" then
 			buildBoardwalk(folder, track, chain)
+		elseif chain.style == "belt" then
+			buildBelt(folder, chain)
 		else
 			buildGround(folder, track, chain, random)
 		end
@@ -437,7 +380,10 @@ function LevelBuilder.build(track: Track, parent: Instance): Level
 	if track.finish then
 		buildFinish(folder, track.finish)
 	end
-	decorate(folder, track, random)
+	if world == LAVA_WORLD or world == WATER_WORLD then
+		buildPools(folder, track)
+	end
+	DecorationBuilder.build(folder, track, world, random)
 
 	folder.Parent = parent
 	return { folder = folder, checkpoints = checkpoints }

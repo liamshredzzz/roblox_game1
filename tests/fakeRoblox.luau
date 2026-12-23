@@ -159,6 +159,7 @@ method("Sound", "Stop", function(self)
 	self.Playing = false
 end)
 method("ParticleEmitter", "Emit", function() end)
+method("ParticleEmitter", "Clear", function() end)
 -- Tweens finish at once.
 method("TweenService", "Create", function(_, instance, _, goal)
 	local finished = newSignal()

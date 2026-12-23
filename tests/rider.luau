@@ -27,19 +27,28 @@ function rider.ride(track, style, seed, from, limit, options)
 	end
 	local mistake = 0
 	local taken = {}
+	local plan = bot.needsPlan(track)
+	local memory = { tries = seed - 1 }
+	local function steer(settings)
+		if plan then
+			settings.memory = memory
+			return bot.careful(track, geometry, state, settings)
+		end
+		return bot.input(track, state, settings)
+	end
 
 	while result.time < (limit or 150) and #result.crashes < (if options and options.patience then options.patience else 25) do
 		local input
 		if style == "throttle" then
 			input = { throttle = true, brake = false, lean = 0 }
 		elseif style == "stunts" then
-			input = bot.input(track, state, { flips = 2 })
+			input = steer({ flips = 2 })
 		elseif style == "expert" then
-			input = bot.input(track, state, {})
+			input = steer({})
 		else
 			-- Sees the world 0.2 seconds late, eases off above 62, and every couple
 			-- of seconds leans at random for a moment.
-			table.insert(queue, bot.input(track, state, { speedLimit = function() return if style == "clumsy" then 999 else 62 end }))
+			table.insert(queue, steer({ speedLimit = function() return if style == "clumsy" then 999 else 62 end }))
 			input = if #queue > 12 then table.remove(queue, 1) else { throttle = true, brake = false, lean = 0 }
 			mistake -= 1 / 60
 			if mistake < -1.5 - chance() then
@@ -93,11 +102,13 @@ function rider.ride(track, style, seed, from, limit, options)
 			local again = if passed > 0 then track.checkpoints[passed] else track.start
 			state = Sim.spawn(geometry, again.x, again.y)
 			table.clear(queue)
+			memory.tries += 1
 		elseif state.x >= track.finish.x then
 			result.finished = true
 			break
 		end
 	end
+	result.x, result.y = state.x, state.y
 	result.missed = {}
 	for index, coin in track.coins do
 		if not taken[index] then

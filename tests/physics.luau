@@ -370,6 +370,60 @@ test("a conveyor carries the bike, and ice is slippery", function()
 	assert(stopping(0.2) > stopping(1) * 1.8, "stopped as fast on ice")
 end)
 
+test("a booster shoots the bike forward, and off the lip of a ramp", function()
+	local track = newTrack():straight(200):booster(100):straight(400):build()
+	local geometry = TrackBuilder.createGeometry(track)
+	local state = Sim.spawn(geometry, -40, 0)
+	local fastest = 0
+	run(state, geometry, 3, GO, function(s)
+		fastest = math.max(fastest, s.vx)
+	end)
+	assert(fastest > 90, `only reached {fastest}`)
+end)
+
+test("a press only hurts while it is down", function()
+	local track = newTrack():straight(200):crusher(3):straight(400):build()
+	local geometry = TrackBuilder.createGeometry(track)
+	local crashes, passes = 0, 0
+	for wait = 0, 11 do
+		local state = Sim.spawn(geometry, -60, 0)
+		run(state, geometry, wait / 4, BRAKE)
+		run(state, geometry, 3, GO)
+		if crashOf(state) then
+			crashes += 1
+		elseif state.x > 0 then
+			passes += 1
+		end
+	end
+	assert(crashes > 0 and passes > 0, `{crashes} crashes, {passes} passes`)
+end)
+
+test("a boulder catches a bike that stops, and not one that rides on", function()
+	local track = newTrack():straight(100):chase("boulder", 500, 44, 40):straight(1200):build()
+	local geometry = TrackBuilder.createGeometry(track)
+	local slow = Sim.spawn(geometry, -120, 0)
+	run(slow, geometry, 8, function(s)
+		return if s.x < 0 then GO else BRAKE
+	end)
+	assert(crashOf(slow), "it never came")
+	local fast = Sim.spawn(geometry, -120, 0)
+	run(fast, geometry, 10, GO)
+	assert(not crashOf(fast) and fast.x > 300, `{crashOf(fast)} at {fast.x}`)
+end)
+
+test("dynamite goes off once the bike has come near", function()
+	local track = newTrack():straight(400):tnt(60, 1):straight(400):build()
+	local geometry = TrackBuilder.createGeometry(track)
+	local waiting = Sim.spawn(geometry, 0, 0)
+	run(waiting, geometry, 6, BRAKE)
+	assert(not crashOf(waiting), "went off by itself")
+	local lingering = Sim.spawn(geometry, 0, 0)
+	run(lingering, geometry, 12, function(s)
+		return if s.x < 165 then GO else BRAKE
+	end)
+	assert(crashOf(lingering), "did nothing to a bike beside it")
+end)
+
 test("rewards a wheelie once it is ridden out", function()
 	local geometry = flat()
 	local state = Sim.spawn(geometry, 0, 0)

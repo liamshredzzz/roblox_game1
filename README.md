@@ -3,9 +3,10 @@
 A side-scrolling motorcycle stunt game for Roblox: ride, jump, flip, crash and
 try again.
 
-**Status: Phase 4, progression.** A main menu, a world map and the first five
+**Status: Phase 5, all 50 levels.** A main menu, a world map and five worlds of ten
 levels, with checkpoints, star times, coins, stunts, a garage of 12 bikes and
-settings, on keyboard, touch and gamepad. Progress is saved. It is silent until its sounds are uploaded: see below. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
+settings, on keyboard, touch and gamepad. Progress is saved. It is silent until its
+sounds are uploaded: see below. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
 and what comes next.
 
 ## Playing
