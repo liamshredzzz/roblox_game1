@@ -4,13 +4,30 @@ local bot = {}
 local harness = require("./harness")
 local config = harness.shared("Config/PhysicsConfig")
 
-local function slopeAt(track, x)
+-- The pieces of each track, sorted into cells by x, since this is asked for
+-- hundreds of times a tick.
+local CELL = 16
+local indexes = setmetatable({}, { __mode = "k" })
+local function indexOf(track)
+	local cells = {}
 	for _, chain in track.chains do
 		for index = 2, #chain.top do
 			local a, b = chain.top[index - 1], chain.top[index]
-			if x >= a.x and x < b.x then
-				return math.atan2(b.y - a.y, b.x - a.x), a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
+			for cell = math.floor(a.x / CELL), math.floor(b.x / CELL) do
+				cells[cell] = cells[cell] or {}
+				table.insert(cells[cell], { a = a, b = b, slope = math.atan2(b.y - a.y, b.x - a.x) })
 			end
+		end
+	end
+	indexes[track] = cells
+	return cells
+end
+
+local function slopeAt(track, x)
+	for _, piece in (indexes[track] or indexOf(track))[math.floor(x / CELL)] or {} do
+		local a, b = piece.a, piece.b
+		if x >= a.x and x < b.x then
+			return piece.slope, a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
 		end
 	end
 	return 0, -math.huge

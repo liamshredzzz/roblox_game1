@@ -10,6 +10,8 @@ installed. GitHub runs it on every pull request and before every publish.
 - `tests/physics.luau` rides the real simulation: speed, braking, slopes, landings,
   wheelies, flips, loops, crashes, thin walls, obstacles, frame rates, and
   a bot that finishes the test track.
+- `tests/difficulty.luau` counts how often a clumsy rider crashes on each of the
+  first five levels, and fails if one is not clearly harder than the last.
 - `tests/levels.luau` rides every level with a good rider and a clumsy one, from
   the start and from every checkpoint, and lands every flip that Flip School
   asks for.

@@ -16,6 +16,13 @@ for _, level in levels do
 	for _, problem in harness.shared("Levels/LevelValidator").check(track) do
 		print("   problem:", problem)
 	end
+	local crashes, finished = 0, 0
+	for seed = 1, 20 do
+		local result = rider.ride(track, "clumsy", seed)
+		crashes += #result.crashes
+		finished += if result.finished then 1 else 0
+	end
+	print(`   clumsy    finished {finished} of 20, {crashes / 20} crashes each`)
 	for _, style in { "expert", "stunts", "beginner", "throttle" } do
 		local jumps = {}
 		local result = rider.ride(track, style, 1, nil, nil, { jumps = jumps })

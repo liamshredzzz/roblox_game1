@@ -1,8 +1,9 @@
 -- Rides a whole level the way the game runs it, checkpoints and restarts
--- included, in one of four styles:
+-- included, in one of five styles:
 --   expert    full throttle, corrects the bike at once
 --   stunts    as expert, but flips in every jump that is long enough
 --   beginner  slower, reacts late and sometimes leans the wrong way
+--   clumsy    as beginner, but always at full speed
 --   throttle  holds GO and nothing else
 local bot = require("./bot")
 local harness = require("./harness")
@@ -27,7 +28,7 @@ function rider.ride(track, style, seed, from, limit, options)
 	local mistake = 0
 	local taken = {}
 
-	while result.time < (limit or 150) and #result.crashes < 25 do
+	while result.time < (limit or 150) and #result.crashes < (if options and options.patience then options.patience else 25) do
 		local input
 		if style == "throttle" then
 			input = { throttle = true, brake = false, lean = 0 }
@@ -38,7 +39,7 @@ function rider.ride(track, style, seed, from, limit, options)
 		else
 			-- Sees the world 0.2 seconds late, eases off above 62, and every couple
 			-- of seconds leans at random for a moment.
-			table.insert(queue, bot.input(track, state, { speedLimit = function() return 62 end }))
+			table.insert(queue, bot.input(track, state, { speedLimit = function() return if style == "clumsy" then 999 else 62 end }))
 			input = if #queue > 12 then table.remove(queue, 1) else { throttle = true, brake = false, lean = 0 }
 			mistake -= 1 / 60
 			if mistake < -1.5 - chance() then
@@ -95,6 +96,12 @@ function rider.ride(track, style, seed, from, limit, options)
 		elseif state.x >= track.finish.x then
 			result.finished = true
 			break
+		end
+	end
+	result.missed = {}
+	for index, coin in track.coins do
+		if not taken[index] then
+			table.insert(result.missed, math.round(coin.x))
 		end
 	end
 	return result

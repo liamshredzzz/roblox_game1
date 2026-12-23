@@ -18,7 +18,7 @@ fi
 
 # The suites do not depend on each other, so they run side by side.
 running=()
-suites=(physics levels rules client)
+suites=(physics levels difficulty rules client)
 for suite in "${suites[@]}"; do
 	lune run "tests/$suite.luau" >"build/$suite.log" 2>&1 &
 	running+=($!)

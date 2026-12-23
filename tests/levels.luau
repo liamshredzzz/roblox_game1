@@ -11,6 +11,8 @@ local LevelValidator = harness.shared("Levels/LevelValidator")
 local StarRating = harness.shared("Rules/StarRating")
 
 local BEGINNERS = 6
+-- From here on, a level may demand full speed, so easing off is no way through.
+local FULL_SPEED_FROM = 3
 
 for number, level in LevelRegistry do
 	local track = level.track
@@ -55,11 +57,27 @@ for number, level in LevelRegistry do
 
 	test("a clumsy beginner can finish it", function()
 		for seed = 1, BEGINNERS do
-			local result = rider.ride(track, "beginner", seed)
+			local style = if number < FULL_SPEED_FROM then "beginner" else "clumsy"
+			local result = rider.ride(track, style, seed, nil, 300, { patience = 40 })
 			assert(result.finished, `rider {seed} gave up: {table.concat(result.crashes, "; ")}`)
 		end
 	end)
 end
+
+print("Trampolines")
+
+test("trampolines stay rare: at most one in a level, and never two levels running", function()
+	local before = false
+	for number, level in LevelRegistry do
+		local springs = 0
+		for _, obstacle in level.track.obstacles do
+			springs += if obstacle.look == "spring" then 1 else 0
+		end
+		assert(springs <= 1, `level {number} has {springs}`)
+		assert(not (before and springs > 0), `levels {number - 1} and {number} both have one`)
+		before = springs > 0
+	end
+end)
 
 print("Flip School")
 
@@ -81,11 +99,12 @@ test("every flip it asks for can be landed", function()
 			end
 		end
 		local state = Sim.spawn(geometry, from.x, from.y)
-		local turned, flips = 0, 0
+		local turned, flips, done = 0, 0, false
 		for _ = 1, 60 * 12 do
 			local control = bot.input(track, state, {})
-			if state.x > sign.x and state.airTime > 0 and flips == 0 then
+			if state.x > sign.x and state.airTime > 0 and not done then
 				turned += state.spin / 60
+				done = math.abs(turned) >= 4.9 -- one flip, not one more off the next bump
 				if math.abs(turned) < 4.9 then
 					control.lean = lean
 				end
