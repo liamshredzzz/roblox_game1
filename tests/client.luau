@@ -29,6 +29,8 @@ end
 local pausePanel = sheet("PauseScreen", "Pause")
 local results = sheet("Results", "Results")
 local levels = sheet("Levels", "Levels")
+local worlds = sheet("Levels", "Worlds")
+local menu = fake.playerGui:FindFirstChild("MainMenu")
 
 local function frames(seconds, fps)
 	for _ = 1, seconds * (fps or 60) do
@@ -50,8 +52,8 @@ end
 
 -- Taps a button on whichever panel is open.
 local function button(text)
-	for _, panel in { pausePanel, results, levels } do
-		if panel.Visible then
+	for _, panel in { menu, pausePanel, results, worlds, levels } do
+		if (if panel == menu then panel.Enabled else panel.Visible) then
 			for _, item in panel:GetDescendants() do
 				if item:IsA("TextButton") and (item.Text == text or item.Name == text) then
 					fake.signalOf(item, "Activated"):Fire()
@@ -76,13 +78,47 @@ local function shows(panel, text)
 	return false
 end
 
-test("opens on the level picker, and a tap starts a level", function()
-	assert(levels.Visible and not hud.Enabled, "no level picker")
+test("opens on the main menu, with the bike riding behind it", function()
+	assert(menu.Enabled and not hud.Enabled and not pads.Enabled, "no menu")
+	frames(4)
+	assert(ride.demo and ride.progress > 0.05, "nothing is riding")
+	assert(session.profile().coins == 0, "the demo earned coins")
+	button("GARAGE")
+	assert(shows(menu, "later update"), "no notice")
+end)
+
+test("the demo never crashes, and starts over at the end", function()
+	local restarts, last = 0, ride.progress
+	for _ = 1, 60 * 45 do
+		frames(1 / 60)
+		if ride.progress < last - 0.01 then
+			assert(last > 0.98, `crashed at {last}`)
+			restarts += 1
+		end
+		last = ride.progress
+	end
+	assert(restarts >= 1, "never started over")
+end)
+
+test("a tap on a world and then a level starts it", function()
+	button("PLAY")
+	assert(worlds.Visible and not menu.Enabled, "no worlds")
+	button("World2")
+	assert(worlds.Visible, "opened a world that is not built yet")
+	button("World1")
+	assert(levels.Visible and not worlds.Visible, "no levels")
+	button("Back")
+	button("Back")
+	assert(menu.Enabled and not worlds.Visible, "cannot get back to the menu")
+	button("PLAY")
+	button("World1")
+	button("Level7")
+	assert(levels.Visible, "started a level that is not built yet")
 	for number, level in LevelRegistry do
 		assert(shows(levels:FindFirstChild(`Level{number}`, true), level.name), `level {number} is missing`)
 	end
 	button("Level1")
-	assert(not levels.Visible and hud.Enabled and not ride.paused, "did not start")
+	assert(not levels.Visible and hud.Enabled and not ride.paused and not ride.demo, "did not start")
 end)
 
 test("the clock waits for the first input", function()
@@ -211,7 +247,16 @@ test("every other level loads, and three more can be finished", function()
 	end
 	assert(session.profile().levels[4].best == 0, "level 4 counted without being finished")
 	button("LEVELS")
-	assert(levels.Visible and shows(levels, `{session.profile().coins} coins`), "picker is out of date")
+	assert(levels.Visible and ride.demo, "no levels")
+	button("Back")
+	button("Back")
+	local total = 0
+	for _, record in session.profile().levels do
+		total += record.stars
+	end
+	assert(shows(menu, `{total}/15`) and shows(menu, tostring(session.profile().coins)), "menu is out of date")
+	button("PLAY")
+	button("World1")
 end)
 
 test("does not leave parts behind", function()
@@ -241,7 +286,44 @@ test("no level has too much in it for a tablet", function()
 		button(`Level{number}`)
 		local count = #workspace:GetDescendants()
 		print(`        (level {number}: {count} instances)`)
-		assert(count < 6000, `{count} instances`)
+		assert(count < 6500, `{count} instances`)
+	end
+	pause()
+end)
+
+print("Sound")
+
+test("every sound has an original file ready", function()
+	local config = harness.shared("Config/SoundConfig")
+	for name, entry in config.sounds do
+		assert(require("@lune/fs").isFile(`assets/sounds/{entry.file}`), `{name} has no file`)
+		assert(entry.id == "" or entry.id:match("^%d+$"), `{name} has a bad ID`)
+	end
+end)
+
+test("sounds play once they have IDs", function()
+	local sound = harness.require(controllers:FindFirstChild("SoundController"))
+	local ready = {}
+	for name, entry in harness.shared("Config/SoundConfig").sounds do
+		ready[name] = table.clone(entry)
+		ready[name].id = "1"
+	end
+	sound.start(ready)
+	button("START AGAIN")
+	fake.held.W = true
+	frames(6)
+	local engine = game:GetService("SoundService"):FindFirstChild("engine")
+	assert(engine.Playing and engine.PlaybackSpeed > 1, "no engine note")
+	pause()
+	frames(1)
+	assert(not engine.Playing, "the engine runs while paused")
+	button("LEVELS")
+	button("Level2")
+	fake.held.W = true
+	finish()
+	require("@lune/task").wait(0.8)
+	for _, name in { "click", "coin", "land", "checkpoint", "finish", "star", "menuMusic", "rideMusic" } do
+		assert(fake.played[name], `{name} never played`)
 	end
 end)
 

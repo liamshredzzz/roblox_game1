@@ -29,8 +29,10 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The bike feels good: speed, braking, spin in the air, landings
 - [ ] Crashes feel fair, and riding again is quick
 - [ ] Dust, crash puffs and floating words look right
-- [ ] The level picker, pause panel and results fit the screen
+- [ ] The menu, world map, level picker, pause panel and results fit the screen
 - [ ] Star times feel fair: three stars takes a good run, not a perfect one
+- [ ] Confetti, star pops and the crash jolt look good, and are not too much
+- [ ] Sounds, once uploaded: levels are balanced and the engine is not tiring
 - [ ] Falling planks and coins look right
 - [ ] The server accepts real runs, on a slow connection too
 - [ ] The ride is smooth, with no stutter

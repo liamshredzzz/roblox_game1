@@ -10,11 +10,15 @@ return table.freeze({
 		visibleWidth = 80,
 		leadSlow = 8,
 		leadFast = 15,
+		leadMenu = -13,
 		height = 4.5,
 		followSpeed = 8, -- how quickly it catches up vertically
 		leadSpeed = 2.5,
 		zoomOut = 0.16, -- extra distance at top speed or in a big jump
 		zoomSpeed = 1.8,
+		shake = true,
+		shakeSize = 0.7, -- studs, at the first moment of a crash
+		shakeFade = 3,
 	}),
 
 	Ride = table.freeze({

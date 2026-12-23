@@ -114,14 +114,26 @@ end)
 method("RemoteEvent", "FireClient", function(self, _, value)
 	signalOf(self, "OnClientEvent"):Fire(copy(value))
 end)
+fake.played = {}
+method("Sound", "Play", function(self)
+	fake.played[self.Name] = (fake.played[self.Name] or 0) + 1
+	self.Playing = true
+end)
+method("Sound", "Stop", function(self)
+	self.Playing = false
+end)
 method("ParticleEmitter", "Emit", function() end)
 -- Tweens finish at once.
 method("TweenService", "Create", function(_, instance, _, goal)
+	local finished = newSignal()
+	finished.Once = finished.Connect
 	return {
+		Completed = finished,
 		Play = function()
 			for name, value in goal do
 				instance[name] = value
 			end
+			finished:Fire(roblox.Enum.PlaybackState.Completed)
 		end,
 	}
 end)

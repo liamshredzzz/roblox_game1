@@ -8,10 +8,10 @@
 | `src/shared/Levels` | Every level, the pen that draws tracks, and a check for mistakes |
 | `src/shared/Rules` | Star ratings |
 | `src/shared/Net.luau` | Everything the server and devices say to each other |
-| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`) |
-| `src/client/Controllers` | Riding, camera, input, effects, talking to the server |
+| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`), sounds (`SoundConfig`) |
+| `src/client/Controllers` | Riding, camera, input, effects, sound, talking to the server |
 | `src/client/Builders` | Bike, level, obstacles and scenery, built from parts |
-| `src/client/UI` | HUD, level picker, results, touch buttons |
+| `src/client/UI` | Main menu, world map, HUD, results, touch buttons |
 | `src/server` | Judges runs and pays out coins and stars |
 | `tests` | Checks that run without Roblox |
 
@@ -38,6 +38,10 @@ those limits. That is good enough for personal bests. Public leaderboards
 **Obstacles are a function of time.** Where a moving obstacle is depends only on
 how long it is since the bike last set off, so it is in the same place on every
 try.
+
+**The menus have a real ride behind them.** The current level is loaded with
+`demo` set, and `DemoRider` steers. A demo earns nothing and tells the server
+nothing.
 
 **All five levels are open from the start** until progress can be saved.
 
@@ -86,13 +90,14 @@ roughly 1,800 to 2,400 studs.
 | Phase | State |
 |---|---|
 | 1. Playable physics prototype | Done |
-| 2. Core game: obstacles, timers, stars, coins, levels 1 to 5 | Built. Waiting for a test on a real device |
-| 3. Visual polish: menus, results, sound | Partly early: bike, rider, HUD, beach scenery, a plain level picker and results screen exist. No main menu or sound |
+| 2. Core game: obstacles, timers, stars, coins, levels 1 to 5 | Done |
+| 3. Visual polish: menus, results, sound | Built. Waiting for a test on a real device, and for the sounds to be uploaded |
 | 4. Progression: saving, garage, settings | Not started |
 | 5. The other 45 levels and four worlds | Not started |
 | 6. Shop | Not started. Needs product IDs |
 | 7. Leaderboards | Not started |
 | 8. Final checks | Not started |
 
-Still to supply: every sound asset ID, and every gamepass and product ID. The
-game has no sound at all yet.
+Still to supply: the 15 sound IDs (the files are ready, see README.md), and every
+gamepass and product ID. The garage, leaderboards, settings and shop buttons say
+that they open later.

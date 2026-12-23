@@ -322,6 +322,28 @@ local function buildUmbrella(folder: Instance, x: number, y: number, z: number)
 	PartKit.blob(folder, Vector3.new(3.4, 2.75, 7.1), lean, Theme.UI.cream)
 end
 
+local function buildSurfboard(folder: Instance, x: number, y: number, z: number, random: Random)
+	local colors = { Theme.UI.lightBlue, Theme.UI.yellow, Theme.UI.orange }
+	for index = 0, random:NextInteger(0, 1) do
+		local place = CFrame.new(x + index * 2.6, y + 3.6, z) * CFrame.Angles(0, 0, 0.12 - 0.2 * index)
+		PartKit.blob(folder, Vector3.new(2, 8.4, 0.6), place, colors[random:NextInteger(1, #colors)])
+		PartKit.blob(folder, Vector3.new(0.5, 7.6, 0.75), place, Theme.UI.cream, PLAIN)
+	end
+end
+
+local function buildShells(folder: Instance, x: number, y: number, z: number, random: Random)
+	for index = 0, 2 do
+		local size = random:NextNumber(0.6, 1)
+		PartKit.blob(
+			folder,
+			Vector3.new(size * 1.3, size, size),
+			CFrame.new(x + index * 1.7, y + size * 0.3, z + random:NextNumber(-0.8, 0.8)),
+			if index == 1 then palette.sand else Theme.UI.cream,
+			PLAIN
+		)
+	end
+end
+
 local function buildFence(folder: Instance, track: Track, x: number, z: number)
 	for index = 0, 3 do
 		local _, y = TrackBuilder.surface(track, x + index * 2.6)
@@ -370,13 +392,17 @@ local function decorate(folder: Instance, track: Track, random: Random)
 		local ahead = TrackBuilder.surface(track, x + 9)
 		if chain and ahead == chain and chain.style == "ground" and clear(x) and clear(x + 8) then
 			local _, y = TrackBuilder.surface(track, x)
-			local kind = random:NextInteger(1, 10)
+			local kind = random:NextInteger(1, 12)
 			if kind <= 4 then
 				buildPalm(folder, x, y, random:NextNumber(-13, -10), random)
 			elseif kind <= 7 then
 				buildBush(folder, x, y, random:NextNumber(-13, -6), random)
 			elseif kind == 8 then
 				buildUmbrella(folder, x, y, -10)
+			elseif kind == 9 then
+				buildSurfboard(folder, x, y, -10, random)
+			elseif kind == 10 then
+				buildShells(folder, x, y, -5, random)
 			else
 				buildFence(folder, track, x, -11)
 			end

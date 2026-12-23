@@ -15,6 +15,9 @@ local CameraController = {}
 local lead = config.leadSlow
 local height = 0
 local zoom = 0
+local menu = false
+local shaking = 0
+local clock = 0
 
 local function approach(current: number, target: number, speed: number, dt: number): number
 	return current + (target - current) * (1 - math.exp(-speed * dt))
@@ -27,9 +30,26 @@ local function baseDistance(camera: Camera): number
 	return math.max(config.distance, config.visibleWidth / widthPerStud)
 end
 
+-- Behind a menu the bike rides on the right, clear of the buttons.
+function CameraController.setMenu(on: boolean)
+	menu = on
+end
+
+-- A short jolt. 1 is a crash.
+function CameraController.shake(strength: number)
+	if config.shake then
+		shaking = math.max(shaking, strength)
+	end
+end
+
+local function usualLead(): number
+	return if menu then config.leadMenu else config.leadSlow
+end
+
 -- Jumps straight to the bike, for starts and restarts.
 function CameraController.snap(y: number)
-	lead = config.leadSlow
+	lead = usualLead()
+	shaking = 0
 	height = y + config.height
 	zoom = 0
 end
@@ -39,7 +59,9 @@ function CameraController.update(x: number, y: number, vx: number, vy: number, a
 	local pace = math.clamp(math.abs(vx) / PhysicsConfig.maxSpeed, 0, 1)
 
 	local targetLead = config.leadSlow + (config.leadFast - config.leadSlow) * pace
-	if vx < -4 then
+	if menu then
+		targetLead = config.leadMenu
+	elseif vx < -4 then
 		targetLead = -config.leadSlow * 0.5
 	end
 	lead = approach(lead, targetLead, config.leadSpeed, dt)
@@ -53,10 +75,14 @@ function CameraController.update(x: number, y: number, vx: number, vy: number, a
 	zoom = approach(zoom, math.max(pace * 0.6, jump), config.zoomSpeed, dt)
 
 	local cameraX = x + lead
+	clock += dt
+	shaking = math.max(0, shaking - dt * config.shakeFade)
+	local jolt = shaking * shaking * config.shakeSize
+	local shakeX, shakeY = math.sin(clock * 61) * jolt, math.sin(clock * 47 + 1) * jolt
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = config.fieldOfView
 	-- With no rotation a camera looks along -Z, which is straight at the track.
-	camera.CFrame = CFrame.new(cameraX, height, baseDistance(camera) * (1 + config.zoomOut * zoom))
+	camera.CFrame = CFrame.new(cameraX + shakeX, height + shakeY, baseDistance(camera) * (1 + config.zoomOut * zoom))
 	return cameraX, height
 end
 

@@ -1,0 +1,23 @@
+name: Upload sounds
+
+# Run by hand from the Actions page. Uploads each sound that has no ID yet to
+# the Roblox account that owns the game, and prints the IDs.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: roblox-sounds
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          ROBLOX_PLACE_ID: "87092318222354"
+        run: python3 scripts/upload_sounds.py
