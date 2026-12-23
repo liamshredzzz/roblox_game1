@@ -1,0 +1,64 @@
+name: Roblox
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # The place that main is published to. Publishing overwrites it.
+  ROBLOX_PLACE_ID: "87092318222354"
+  ROJO_VERSION: "7.7.1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rojo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v$ROJO_VERSION" --repo rojo-rbx/rojo \
+            --pattern "rojo-$ROJO_VERSION-linux-x86_64.zip" --output "$RUNNER_TEMP/rojo.zip"
+          unzip -q "$RUNNER_TEMP/rojo.zip" -d "$RUNNER_TEMP/rojo"
+          chmod +x "$RUNNER_TEMP/rojo/rojo"
+          echo "$RUNNER_TEMP/rojo" >> "$GITHUB_PATH"
+
+      - name: Build the game
+        run: |
+          sed -i "s/version = \"dev\"/version = \"${GITHUB_SHA::7}\"/" src/shared/BuildInfo.luau
+          grep -q "${GITHUB_SHA::7}" src/shared/BuildInfo.luau
+          mkdir -p build
+          rojo build default.project.json --output build/game.rbxl
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game
+          path: build/game.rbxl
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: roblox-publish
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: game
+          path: build
+
+      - name: Publish to Roblox
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: scripts/publish.sh build/game.rbxl
