@@ -24,21 +24,21 @@ local volumes: { [Group]: number } = {
 }
 
 local sounds: Sounds = {
-	menuMusic = { id = "", file = "menu-music.ogg", group = "Music", volume = 0.8, looped = true },
-	rideMusic = { id = "", file = "ride-music.ogg", group = "Music", volume = 0.7, looped = true },
-	engine = { id = "", file = "engine.ogg", group = "Engine", volume = 0.7, looped = true },
-	tires = { id = "", file = "tires.ogg", group = "Engine", volume = 0.5, looped = true },
-	land = { id = "", file = "land.ogg", group = "Effects", volume = 0.8, variety = 0.1 },
-	spring = { id = "", file = "spring.ogg", group = "Effects", volume = 0.8 },
-	coin = { id = "", file = "coin.ogg", group = "Effects", volume = 0.6, variety = 0.05 },
-	stunt = { id = "", file = "stunt.ogg", group = "Effects", volume = 0.7 },
-	checkpoint = { id = "", file = "checkpoint.ogg", group = "Effects", volume = 0.7 },
-	crash = { id = "", file = "crash.ogg", group = "Effects", volume = 0.9, variety = 0.08 },
-	fall = { id = "", file = "fall.ogg", group = "Effects", volume = 0.7 },
-	finish = { id = "", file = "finish.ogg", group = "Effects", volume = 0.8 },
-	star = { id = "", file = "star.ogg", group = "Interface", volume = 0.9 },
-	record = { id = "", file = "record.ogg", group = "Interface", volume = 0.8 },
-	click = { id = "", file = "click.ogg", group = "Interface", volume = 0.7 },
+	menuMusic = { id = "138156644416893", file = "menu-music.ogg", group = "Music", volume = 0.8, looped = true },
+	rideMusic = { id = "87270903155249", file = "ride-music.ogg", group = "Music", volume = 0.7, looped = true },
+	engine = { id = "117566360865154", file = "engine.ogg", group = "Engine", volume = 0.7, looped = true },
+	tires = { id = "87226525667959", file = "tires.ogg", group = "Engine", volume = 0.5, looped = true },
+	land = { id = "117485825741559", file = "land.ogg", group = "Effects", volume = 0.8, variety = 0.1 },
+	spring = { id = "85182970425302", file = "spring.ogg", group = "Effects", volume = 0.8 },
+	coin = { id = "89530361213292", file = "coin.ogg", group = "Effects", volume = 0.6, variety = 0.05 },
+	stunt = { id = "70824878867350", file = "stunt.ogg", group = "Effects", volume = 0.7 },
+	checkpoint = { id = "104675021114721", file = "checkpoint.ogg", group = "Effects", volume = 0.7 },
+	crash = { id = "97130373122563", file = "crash.ogg", group = "Effects", volume = 0.9, variety = 0.08 },
+	fall = { id = "123583779248893", file = "fall.ogg", group = "Effects", volume = 0.7 },
+	finish = { id = "119733966603573", file = "finish.ogg", group = "Effects", volume = 0.8 },
+	star = { id = "90226132639975", file = "star.ogg", group = "Interface", volume = 0.9 },
+	record = { id = "120282037940594", file = "record.ogg", group = "Interface", volume = 0.8 },
+	click = { id = "97722979806594", file = "click.ogg", group = "Interface", volume = 0.7 },
 }
 
 return table.freeze({ volumes = volumes, sounds = sounds })

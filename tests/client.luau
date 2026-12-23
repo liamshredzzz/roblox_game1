@@ -467,6 +467,22 @@ test("every sound has an original file ready", function()
 	end
 end)
 
+test("every sound has its own ID, and the game uses it", function()
+	local folder = game:GetService("SoundService")
+	local seen = {}
+	for name, entry in harness.shared("Config/SoundConfig").sounds do
+		assert(entry.id ~= "" and not seen[entry.id], `{name} has no ID of its own`)
+		seen[entry.id] = true
+		assert(folder:FindFirstChild(name).SoundId == `rbxassetid://{entry.id}`, `{name} plays the wrong thing`)
+	end
+	for _, name in { "menuMusic", "rideMusic", "click", "coin", "land" } do
+		assert(fake.played[name], `{name} never played`)
+	end
+	for _, group in folder:GetChildren() do
+		assert(not group:IsA("SoundGroup") or group.Volume > 0, `{group.Name} is turned down to nothing`)
+	end
+end)
+
 test("sounds play once they have IDs", function()
 	local sound = harness.require(controllers:FindFirstChild("SoundController"))
 	local ready = {}
@@ -474,6 +490,10 @@ test("sounds play once they have IDs", function()
 		ready[name] = table.clone(entry)
 		ready[name].id = "1"
 	end
+	for _, old in game:GetService("SoundService"):GetChildren() do
+		old.Parent = nil
+	end
+	table.clear(fake.played)
 	sound.start(ready)
 	button("START AGAIN")
 	fake.held.W = true
