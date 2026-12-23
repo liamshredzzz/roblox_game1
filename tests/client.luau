@@ -10,16 +10,25 @@ local UserInputService = game:GetService("UserInputService")
 
 print("Client")
 
-test("starts without errors", function()
+test("server and client start without errors", function()
+	harness.run(game:GetService("ServerScriptService"):FindFirstChild("Server"))
 	harness.run(client)
 end)
 
 local workspace = game:GetService("Workspace")
-local ride = harness.require(client:FindFirstChild("Controllers"):FindFirstChild("RideController")).ride
-local input = harness.require(client:FindFirstChild("Controllers"):FindFirstChild("InputController"))
+local controllers = client:FindFirstChild("Controllers")
+local ride = harness.require(controllers:FindFirstChild("RideController")).ride
+local input = harness.require(controllers:FindFirstChild("InputController"))
+local session = harness.require(controllers:FindFirstChild("SessionController"))
+local LevelRegistry = harness.shared("Levels/LevelRegistry")
 local hud = fake.playerGui:FindFirstChild("HUD")
-local overlay = fake.playerGui:FindFirstChild("Panels"):FindFirstChild("Overlay")
 local pads = fake.playerGui:FindFirstChild("TouchControls")
+local function sheet(gui, name)
+	return fake.playerGui:FindFirstChild(gui):FindFirstChild(name)
+end
+local pausePanel = sheet("PauseScreen", "Pause")
+local results = sheet("Results", "Results")
+local levels = sheet("Levels", "Levels")
 
 local function frames(seconds, fps)
 	for _ = 1, seconds * (fps or 60) do
@@ -39,15 +48,42 @@ local function touch(name)
 	end
 end
 
+-- Taps a button on whichever panel is open.
 local function button(text)
-	for _, item in overlay:GetDescendants() do
-		if item:IsA("TextButton") and item.Text == text then
-			fake.signalOf(item, "Activated"):Fire()
-			return
+	for _, panel in { pausePanel, results, levels } do
+		if panel.Visible then
+			for _, item in panel:GetDescendants() do
+				if item:IsA("TextButton") and (item.Text == text or item.Name == text) then
+					fake.signalOf(item, "Activated"):Fire()
+					return
+				end
+			end
 		end
 	end
 	error(`No button {text}`)
 end
+
+local function pause()
+	fake.signalOf(hud:FindFirstChild("Pause"), "Activated"):Fire()
+end
+
+local function shows(panel, text)
+	for _, item in panel:GetDescendants() do
+		if item:IsA("TextLabel") and item.Text:find(text, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+test("opens on the level picker, and a tap starts a level", function()
+	assert(levels.Visible and not hud.Enabled, "no level picker")
+	for number, level in LevelRegistry do
+		assert(shows(levels:FindFirstChild(`Level{number}`, true), level.name), `level {number} is missing`)
+	end
+	button("Level1")
+	assert(not levels.Visible and hud.Enabled and not ride.paused, "did not start")
+end)
 
 test("the clock waits for the first input", function()
 	frames(1)
@@ -75,27 +111,30 @@ test("losing focus lets go of everything", function()
 end)
 
 test("pause stops the ride and resume continues it", function()
-	fake.signalOf(hud:FindFirstChild("Pause"), "Activated"):Fire()
+	pause()
 	local time, progress = ride.time, ride.progress
 	frames(1)
-	assert(overlay.Visible and ride.time == time and ride.progress == progress, "kept going")
+	assert(pausePanel.Visible and ride.time == time and ride.progress == progress, "kept going")
 	button("RESUME")
 	frames(0.2)
-	assert(not overlay.Visible and ride.time > time, "did not resume")
+	assert(not pausePanel.Visible and ride.time > time, "did not resume")
 end)
 
 test("a crash restarts by itself at the last checkpoint", function()
+	pause()
 	button("START AGAIN")
 	fake.held.W = true
-	while ride.progress < 0.28 do
+	local checkpoint = LevelRegistry[1].track.checkpoints[1]
+	local track = LevelRegistry[1].track
+	local share = (checkpoint.x - track.start.x) / (track.finish.x - track.start.x)
+	while ride.progress < share + 0.02 do
 		frames(0.1)
 		assert(ride.time < 30, "never reached the checkpoint")
 	end
-	local passed = ride.progress
 	fake.held.A = true -- lean back and hold it
 	local before = ride.time
 	local furthest, restarted = ride.progress, false
-	while ride.time < before + 6 do
+	while ride.time < before + 12 do
 		frames(1 / 60)
 		if ride.progress < furthest - 0.004 then
 			restarted = true
@@ -104,34 +143,100 @@ test("a crash restarts by itself at the last checkpoint", function()
 		furthest = math.max(furthest, ride.progress)
 	end
 	fake.held.A = nil
-	assert(restarted and ride.progress > passed - 0.12, "did not go back to the checkpoint")
+	assert(restarted and math.abs(ride.progress - share) < 0.03, `went back to {ride.progress}, not {share}`)
 	assert(ride.time > before, "the clock was reset")
 end)
 
-test("reaches the finish, then starts again with a fresh clock", function()
+-- Holds GO until the finish line.
+local function finish()
+	fake.held.W = true
 	while not ride.finished do
-		frames(0.1, 30)
-		assert(ride.time < 90, "never finished")
+		frames(0.1, 60)
+		assert(ride.time < 120, "never finished")
 	end
-	frames(3)
-	assert(overlay.Visible, "no finish panel")
-	button("START AGAIN")
+	frames(1)
 	fake.held.W = nil
+end
+
+test("the finish shows the time and the server pays out", function()
+	pause()
+	button("START AGAIN")
+	frames(2)
+	finish()
+	assert(results.Visible and not hud.Enabled, "no results")
+	local profile = session.profile()
+	local record = profile.levels[1]
+	assert(record.stars >= 1 and math.abs(record.best - ride.time) < 0.01, `server says {record.best}, device {ride.time}`)
+	assert(ride.coins > 0, "collected no coins")
+	assert(profile.coins >= 50 + 20 * record.stars + ride.coins, `only {profile.coins} coins`)
+	assert(shows(results, `+{profile.coins} coins`) and shows(results, "NEW BEST TIME!"), "results do not match")
+end)
+
+test("a retry has a fresh clock, and pays the replay amount", function()
+	local before = session.profile().coins
+	button("RETRY")
 	frames(0.1)
-	assert(not ride.finished and ride.time == 0 and ride.progress < 0.01, "did not reset")
+	assert(not ride.finished and ride.time == 0 and ride.coins == 0 and ride.progress < 0.01, "did not reset")
+	finish()
+	local earned = session.profile().coins - before
+	assert(earned >= 10 and earned < 50 + ride.coins, `earned {earned}`)
+end)
+
+test("every other level loads, and three more can be finished", function()
+	for number = 2, #LevelRegistry do
+		if results.Visible then
+			button("NEXT LEVEL")
+		else
+			pause()
+			button("LEVELS")
+			button(`Level{number}`)
+		end
+		frames(1)
+		assert(shows(hud, LevelRegistry[number].name), `level {number} is not showing`)
+		assert(ride.time == 0 and ride.coins == 0, "left over from the last level")
+		if number ~= 4 then -- Flip School cannot be finished by holding GO
+			finish()
+			assert(session.profile().levels[number].stars >= 1, `level {number} was not accepted`)
+		else
+			fake.held.W = true
+			frames(3)
+			fake.held.W = nil
+		end
+	end
+	assert(session.profile().levels[4].best == 0, "level 4 counted without being finished")
+	button("LEVELS")
+	assert(levels.Visible and shows(levels, `{session.profile().coins} coins`), "picker is out of date")
 end)
 
 test("does not leave parts behind", function()
-	local count = #workspace:GetDescendants()
-	button("START AGAIN")
-	fake.held.W = true
-	frames(8)
-	fake.held.W = nil
-	button("START AGAIN")
-	require("@lune/task").wait(1)
-	local after = #workspace:GetDescendants()
-	assert(after <= count + 6, `{after - count} extra instances`)
-	print(`        ({after} instances in the world)`)
+	local function visit()
+		if not levels.Visible then
+			pause()
+			button("LEVELS")
+		end
+		button("Level2")
+		fake.held.W = true
+		frames(6)
+		fake.held.W = nil
+		require("@lune/task").wait(1)
+		return #workspace:GetDescendants()
+	end
+	local first = visit()
+	visit()
+	local last = visit()
+	assert(last <= first + 6, `{last - first} extra instances`)
+	print(`        ({last} instances in the world)`)
+end)
+
+test("no level has too much in it for a tablet", function()
+	for number = 1, #LevelRegistry do
+		pause()
+		button("LEVELS")
+		button(`Level{number}`)
+		local count = #workspace:GetDescendants()
+		print(`        (level {number}: {count} instances)`)
+		assert(count < 6000, `{count} instances`)
+	end
 end)
 
 harness.finish()

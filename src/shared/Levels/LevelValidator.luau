@@ -9,6 +9,36 @@ local WIDEST_GAP = 120
 
 local LevelValidator = {}
 
+-- The longest stretch between two pieces of ground with nothing to ride on.
+local function widestHole(track: TrackBuilder.Track, from: number, to: number): number
+	local spans: { { left: number, right: number } } = {}
+	for _, obstacle in track.obstacles do
+		if obstacle.look == "plank" or obstacle.look == "platform" then
+			local left, right = math.huge, -math.huge
+			for _, point in obstacle.points do
+				left = math.min(left, obstacle.x + point.x)
+				right = math.max(right, obstacle.x + point.x)
+			end
+			if obstacle.motion.kind == "slide" then
+				left = math.min(left, left + obstacle.motion.dx)
+				right = math.max(right, right + obstacle.motion.dx)
+			end
+			if right > from and left < to then
+				table.insert(spans, { left = left, right = right })
+			end
+		end
+	end
+	table.sort(spans, function(a: { left: number, right: number }, b: { left: number, right: number })
+		return a.left < b.left
+	end)
+	local widest, reached = 0, from
+	for _, span in spans do
+		widest = math.max(widest, span.left - reached)
+		reached = math.max(reached, span.right)
+	end
+	return math.max(widest, to - reached)
+end
+
 function LevelValidator.check(track: TrackBuilder.Track): { string }
 	local problems: { string } = {}
 	local function report(text: string)
@@ -39,8 +69,8 @@ function LevelValidator.check(track: TrackBuilder.Track): { string }
 			lastAngle = angle
 		end
 		if previousEnd then
-			local gap = chain.top[1].x - previousEnd
-			if gap < 0 then
+			local gap = widestHole(track, previousEnd, chain.top[1].x)
+			if chain.top[1].x < previousEnd then
 				report(`piece {number} overlaps the one before it`)
 			elseif gap > WIDEST_GAP then
 				report(`the gap before piece {number} is too wide to jump`)

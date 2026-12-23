@@ -19,7 +19,7 @@ local function landingSlope(track, state)
 	local x, y, vy = state.x, state.y - 2, state.vy
 	for _ = 1, 150 do
 		x += state.vx / 60
-		vy -= 98 / 60
+		vy -= 88 / 60
 		y += vy / 60
 		local slope, height = slopeAt(track, x)
 		if y <= height then

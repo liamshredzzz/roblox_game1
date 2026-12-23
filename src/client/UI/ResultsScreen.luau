@@ -1,0 +1,134 @@
+--!strict
+-- Shown at the finish line: time, stars and what the run earned. It opens at
+-- once and fills in when the server answers.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local FormatTime = require(ReplicatedStorage.Shared.Utilities.FormatTime)
+local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Theme = require(ReplicatedStorage.Shared.Config.Theme)
+local UI = require(script.Parent.UIComponents)
+
+local POP = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local STAR_DELAY = 0.18
+
+export type Actions = { next: () -> (), retry: () -> (), levels: () -> () }
+
+local ResultsScreen = {}
+
+local overlay: Frame
+local title: TextLabel
+local stars: UI.Stars
+local time: TextLabel
+local best: TextLabel
+local earned: TextLabel
+local breakdown: TextLabel
+local nextButton: TextButton
+local showing = 0 -- counts openings, so that late star pops can tell they are stale
+
+function ResultsScreen.open(level: LevelRegistry.Level, seconds: number)
+	showing += 1
+	title.Text = `{level.name:upper()} COMPLETE!`
+	time.Text = FormatTime(seconds)
+	best.Text = "Checking your time..."
+	best.TextColor3 = Theme.UI.muted
+	earned.Text = ""
+	breakdown.Text = ""
+	stars.set(0)
+	nextButton.Text = if level.number < #LevelRegistry then "NEXT LEVEL" else "PLAY AGAIN"
+	overlay.Visible = true
+end
+
+local function describe(reward: Net.Reward): string
+	local lines = { `Finish {reward.finish}` }
+	for _, item in
+		{
+			{ name = "New stars", amount = reward.stars },
+			{ name = "Coins", amount = reward.pickups },
+			{ name = "Stunts", amount = reward.stunts },
+			{ name = "World complete", amount = reward.world },
+		}
+	do
+		if item.amount > 0 then
+			table.insert(lines, `{item.name} {item.amount}`)
+		end
+	end
+	return table.concat(lines, "   ")
+end
+
+function ResultsScreen.fill(result: Net.RunResult)
+	if not overlay.Visible then
+		return
+	end
+	if not result.accepted then
+		best.Text = "The server could not check this run, so it did not count."
+		return
+	end
+
+	time.Text = FormatTime(result.time)
+	best.Text = if result.newBest then "NEW BEST TIME!" else `Your best: {FormatTime(result.best)}`
+	best.TextColor3 = if result.newBest then Theme.UI.green else Theme.UI.cream
+	earned.Text = `+{result.reward.total} coins`
+	breakdown.Text = describe(result.reward)
+
+	local opening = showing
+	for index = 1, result.stars do
+		task.delay(STAR_DELAY * index, function()
+			if showing ~= opening then
+				return
+			end
+			local label = stars.labels[index]
+			label.TextColor3 = Theme.UI.yellow
+			local scale = label:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
+			scale.Scale = 1.7
+			scale.Parent = label
+			TweenService:Create(scale, POP, { Scale = 1 }):Play()
+		end)
+	end
+end
+
+function ResultsScreen.close()
+	showing += 1
+	overlay.Visible = false
+end
+
+function ResultsScreen.isOpen(): boolean
+	return overlay.Visible
+end
+
+function ResultsScreen.start(parent: Instance, actions: Actions)
+	local gui = UI.screen("Results", 6, Enum.ScreenInsets.None, parent)
+	overlay = UI.overlay(gui, "Results")
+	local card = UI.card(overlay, 480, 350)
+
+	local function line(size: number, y: number, color: Color3): TextLabel
+		local label = UI.label(card, "", size, UDim2.new(1, -24, 0, size + 6), UDim2.fromOffset(12, y))
+		label.TextColor3 = color
+		return label
+	end
+	title = line(25, 14, Theme.UI.cream)
+	title.Font = Theme.Font.heavy
+	stars = UI.stars(card, 62, UDim2.new(0.5, 0, 0, 50), Vector2.new(0.5, 0))
+	time = line(32, 120, Theme.UI.cream)
+	best = line(16, 160, Theme.UI.cream)
+	earned = line(24, 188, Theme.UI.yellow)
+	earned.Font = Theme.Font.heavy
+	breakdown = line(14, 220, Theme.UI.cream)
+
+	nextButton = UI.button(card, "NEXT LEVEL", 20, UDim2.fromOffset(200, 60), true)
+	nextButton.Position = UDim2.fromOffset(260, 268)
+	nextButton.Activated:Connect(function()
+		actions.next()
+	end)
+	for index, option in { { text = "LEVELS", run = actions.levels }, { text = "RETRY", run = actions.retry } } do
+		local button = UI.button(card, option.text, 16, UDim2.fromOffset(108, 60), false)
+		button.Position = UDim2.fromOffset(20 + (index - 1) * 120, 268)
+		button.Activated:Connect(function()
+			option.run()
+		end)
+	end
+end
+
+return ResultsScreen

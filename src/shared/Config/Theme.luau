@@ -19,6 +19,8 @@ return table.freeze({
 		red = hex("#E94E45"),
 		muted = hex("#91A5B9"),
 		outline = hex("#17212D"),
+		levelDone = hex("#327B55"),
+		emptyStar = hex("#647789"),
 	}),
 
 	Font = table.freeze({

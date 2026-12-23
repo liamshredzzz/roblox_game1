@@ -9,7 +9,7 @@ return table.freeze({
 	ticksPerSecond = 60,
 	substepsPerTick = 4,
 
-	gravity = 98,
+	gravity = 88,
 	maxFallSpeed = 170,
 
 	-- Engine and brakes
@@ -39,9 +39,12 @@ return table.freeze({
 	airSpinSpeed = 5.2, -- about 300 degrees per second
 	airSpinAcceleration = 32,
 	airSpinDamping = 12, -- slows the spin when no lean is held
-	groundLeanTorque = 200,
+	groundLeanTorque = 185,
 	groundLeanSpeed = 3,
+	standingLeanShare = 0.45, -- strength of a lean when standing still
+	fullLeanSpeed = 28, -- the speed at which leaning has its full strength
 	groundSpinDamping = 3,
+	whipDamping = 14, -- calms the bike after landing on one wheel
 
 	-- Crashes
 	helmetCrashSpeed = 9,
@@ -61,5 +64,7 @@ return table.freeze({
 	-- Stunts
 	flipTolerance = math.rad(75), -- how far short of a full turn still counts
 	stuntSettleSeconds = 0.18, -- a stunt counts after riding this long
-	bigAirSeconds = 1.25,
+	bigAirSeconds = 1.4,
+	wheelieSeconds = 1.2,
+	wheelieSpeed = 12,
 })

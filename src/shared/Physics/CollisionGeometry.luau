@@ -7,6 +7,8 @@
 -- left of each segment. Segments are sorted into columns so that a query only
 -- looks at the ones nearby.
 
+local ObstacleMotion = require(script.Parent.ObstacleMotion)
+
 local CELL = 8
 local SAME_DIRECTION = 0.8 -- contacts closer than this in angle count as one
 local BEHIND = 0.45 -- how far inside a surface a circle's centre is still pushed out
@@ -20,6 +22,23 @@ export type LoopSide = "up" | "down"
 
 export type Loop = { x: number, y: number, radius: number }
 
+-- What a surface does besides being solid
+export type Surface = {
+	grip: number, -- 1 is normal ground, less is slippery
+	hazard: boolean, -- touching it is a crash
+	launchX: number, -- a spring: the velocity it throws the bike off with
+	launchY: number,
+	flow: number, -- a conveyor: how fast it carries the bike along
+}
+
+export type SurfaceOptions = {
+	grip: number?,
+	hazard: boolean?,
+	launchX: number?,
+	launchY: number?,
+	flow: number?,
+}
+
 export type Segment = {
 	ax: number,
 	ay: number,
@@ -28,20 +47,23 @@ export type Segment = {
 	length: number,
 	nx: number,
 	ny: number,
-	grip: number,
-	hazard: boolean,
+	surface: Surface,
 }
 
-export type SurfaceOptions = {
-	grip: number?,
-	hazard: boolean?,
-}
-
--- A solid that moves. offset is a pure function of the run's time, so that a
--- restart or a replay always sees the platform in the same place.
+-- A solid that moves. Its outline is relative to a pivot at (x, y).
 export type Mover = {
+	x: number,
+	y: number,
+	reach: number, -- how far from the pivot any part of it can ever be
 	segments: { Segment },
-	offset: (time: number) -> (number, number),
+	motion: ObstacleMotion.Motion,
+}
+
+-- The parts of a ride that decide where obstacles are
+export type Moment = {
+	time: number,
+	loopSides: { LoopSide },
+	touched: { [number]: number }, -- when each collapsing obstacle was first touched
 }
 
 export type Contact = {
@@ -52,8 +74,8 @@ export type Contact = {
 	py: number,
 	vx: number,
 	vy: number,
-	grip: number,
-	hazard: boolean,
+	surface: Surface,
+	mover: number, -- which moving obstacle this is, or 0
 }
 
 export type Geometry = {
@@ -68,7 +90,7 @@ function CollisionGeometry.new(): Geometry
 	return { columns = {}, movers = {}, loops = {} }
 end
 
-local function createSegment(a: Point, b: Point, options: SurfaceOptions): Segment?
+local function createSegment(a: Point, b: Point, surface: Surface): Segment?
 	local dx, dy = b.x - a.x, b.y - a.y
 	local length = math.sqrt(dx * dx + dy * dy)
 	if length < 1e-4 then
@@ -83,15 +105,22 @@ local function createSegment(a: Point, b: Point, options: SurfaceOptions): Segme
 		length = length,
 		nx = -ty,
 		ny = tx,
-		grip = options.grip or 1,
-		hazard = options.hazard == true,
+		surface = surface,
 	}
 end
 
-local function createSegments(points: { Point }, closed: boolean, options: SurfaceOptions): { Segment }
+local function createSegments(points: { Point }, closed: boolean, options: SurfaceOptions?): { Segment }
+	local settings: SurfaceOptions = options or {}
+	local surface: Surface = {
+		grip = settings.grip or 1,
+		hazard = settings.hazard == true,
+		launchX = settings.launchX or 0,
+		launchY = settings.launchY or 0,
+		flow = settings.flow or 0,
+	}
 	local segments = {}
 	for index = 1, if closed then #points else #points - 1 do
-		local segment = createSegment(points[index], points[index % #points + 1], options)
+		local segment = createSegment(points[index], points[index % #points + 1], surface)
 		if segment then
 			table.insert(segments, segment)
 		end
@@ -100,7 +129,7 @@ local function createSegments(points: { Point }, closed: boolean, options: Surfa
 end
 
 function CollisionGeometry.addOutline(geometry: Geometry, points: { Point }, closed: boolean, options: SurfaceOptions?)
-	for _, segment in createSegments(points, closed, options or {}) do
+	for _, segment in createSegments(points, closed, options) do
 		local endX = segment.ax + segment.tx * segment.length
 		local first = math.floor(math.min(segment.ax, endX) / CELL)
 		local last = math.floor(math.max(segment.ax, endX) / CELL)
@@ -115,18 +144,37 @@ function CollisionGeometry.addOutline(geometry: Geometry, points: { Point }, clo
 	end
 end
 
+-- Adds a moving solid and returns its number.
 function CollisionGeometry.addMover(
 	geometry: Geometry,
+	x: number,
+	y: number,
 	points: { Point },
-	offset: (number) -> (number, number),
+	motion: ObstacleMotion.Motion,
 	options: SurfaceOptions?
-)
-	table.insert(geometry.movers, { segments = createSegments(points, true, options or {}), offset = offset })
+): number
+	local reach = 0
+	for _, point in points do
+		reach = math.max(reach, math.sqrt(point.x ^ 2 + point.y ^ 2))
+	end
+	if motion.kind == "slide" then
+		reach += math.sqrt(motion.dx ^ 2 + motion.dy ^ 2)
+	end
+	table.insert(geometry.movers, {
+		x = x,
+		y = y,
+		reach = reach,
+		segments = createSegments(points, true, options),
+		motion = motion,
+	})
+	return #geometry.movers
 end
 
 function CollisionGeometry.addLoop(geometry: Geometry, loop: Loop)
 	table.insert(geometry.loops, loop)
 end
+
+local LOOP_SURFACE: Surface = { grip = 1, hazard = false, launchX = 0, launchY = 0, flow = 0 }
 
 -- Tests one circle against the inside of a loop.
 local function testLoop(loop: Loop, side: LoopSide, x: number, y: number, radius: number, found: { Contact })
@@ -148,8 +196,8 @@ local function testLoop(loop: Loop, side: LoopSide, x: number, y: number, radius
 		py = loop.y + outY * loop.radius,
 		vx = 0,
 		vy = 0,
-		grip = 1,
-		hazard = false,
+		surface = LOOP_SURFACE,
+		mover = 0,
 	})
 end
 
@@ -159,10 +207,6 @@ local function testSegment(
 	x: number,
 	y: number,
 	radius: number,
-	vx: number,
-	vy: number,
-	shiftX: number,
-	shiftY: number,
 	found: { Contact }
 )
 	local dx, dy = x - segment.ax, y - segment.ay
@@ -192,13 +236,56 @@ local function testSegment(
 		nx = nx,
 		ny = ny,
 		depth = depth,
-		px = segment.ax + segment.tx * along + shiftX,
-		py = segment.ay + segment.ty * along + shiftY,
-		vx = vx,
-		vy = vy,
-		grip = segment.grip,
-		hazard = segment.hazard,
+		px = segment.ax + segment.tx * along,
+		py = segment.ay + segment.ty * along,
+		vx = 0,
+		vy = 0,
+		surface = segment.surface,
+		mover = 0,
 	})
+end
+
+local MOMENT_LATER = 1 / 240
+
+-- Tests one circle against a moving solid: works out where the circle is as seen
+-- by the solid, then turns whatever it touches back the right way round.
+local function testMover(
+	mover: Mover,
+	index: number,
+	x: number,
+	y: number,
+	radius: number,
+	moment: Moment,
+	found: { Contact }
+)
+	local time, touchedAt = moment.time, moment.touched[index]
+	local shiftX, shiftY, turn = ObstacleMotion.pose(mover.motion, time, touchedAt)
+	local cos, sin = math.cos(turn), math.sin(turn)
+	local originX, originY = mover.x + shiftX, mover.y + shiftY
+	local dx, dy = x - originX, y - originY
+	local localX, localY = dx * cos + dy * sin, dy * cos - dx * sin
+
+	local before = #found
+	for _, segment in mover.segments do
+		testSegment(segment, localX, localY, radius, found)
+	end
+	if #found == before then
+		return
+	end
+
+	local laterX, laterY, laterTurn = ObstacleMotion.pose(mover.motion, time + MOMENT_LATER, touchedAt)
+	local laterCos, laterSin = math.cos(laterTurn), math.sin(laterTurn)
+	for number = before + 1, #found do
+		local contact = found[number]
+		local nx, ny, px, py = contact.nx, contact.ny, contact.px, contact.py
+		contact.nx = nx * cos - ny * sin
+		contact.ny = nx * sin + ny * cos
+		contact.px = originX + px * cos - py * sin
+		contact.py = originY + px * sin + py * cos
+		contact.vx = (mover.x + laterX + px * laterCos - py * laterSin - contact.px) / MOMENT_LATER
+		contact.vy = (mover.y + laterY + px * laterSin + py * laterCos - contact.py) / MOMENT_LATER
+		contact.mover = index
+	end
 end
 
 local function deeper(a: Contact, b: Contact): boolean
@@ -212,8 +299,7 @@ function CollisionGeometry.query(
 	x: number,
 	y: number,
 	radius: number,
-	time: number,
-	loopSides: { LoopSide }
+	moment: Moment
 ): { Contact }
 	local found: { Contact } = {}
 
@@ -223,21 +309,18 @@ function CollisionGeometry.query(
 		local list = geometry.columns[column]
 		if list then
 			for _, segment in list do
-				testSegment(segment, x, y, radius, 0, 0, 0, 0, found)
+				testSegment(segment, x, y, radius, found)
 			end
 		end
 	end
 
 	for index, loop in geometry.loops do
-		testLoop(loop, loopSides[index], x, y, radius, found)
+		testLoop(loop, moment.loopSides[index], x, y, radius, found)
 	end
 
-	for _, mover in geometry.movers do
-		local shiftX, shiftY = mover.offset(time)
-		local nextX, nextY = mover.offset(time + 1 / 240)
-		local vx, vy = (nextX - shiftX) * 240, (nextY - shiftY) * 240
-		for _, segment in mover.segments do
-			testSegment(segment, x - shiftX, y - shiftY, radius, vx, vy, shiftX, shiftY, found)
+	for index, mover in geometry.movers do
+		if math.abs(x - mover.x) < mover.reach + radius then
+			testMover(mover, index, x, y, radius, moment, found)
 		end
 	end
 
@@ -252,7 +335,9 @@ function CollisionGeometry.query(
 		for _, other in kept do
 			if contact.nx * other.nx + contact.ny * other.ny > SAME_DIRECTION then
 				isNew = false
-				other.hazard = other.hazard or contact.hazard
+				if contact.surface.hazard then
+					other.surface = contact.surface
+				end
 				break
 			end
 		end

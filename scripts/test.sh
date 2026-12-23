@@ -16,5 +16,6 @@ else
 	echo "Types: skipped (luau-lsp is not installed)"
 fi
 
-lune run tests/physics.luau
-if [[ -f tests/client.luau ]]; then lune run tests/client.luau; fi
+for suite in physics levels rules client; do
+	lune run "tests/$suite.luau"
+done
