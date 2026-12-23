@@ -391,12 +391,13 @@ test("every sound has an original file ready", function()
 	end
 end)
 
-test("sounds that are not uploaded yet use their stand-ins", function()
+test("every sound has its own ID, and the game uses it", function()
 	local folder = game:GetService("SoundService")
+	local seen = {}
 	for name, entry in harness.shared("Config/SoundConfig").sounds do
-		local made = folder:FindFirstChild(name)
-		local expected = if entry.id ~= "" then `rbxassetid://{entry.id}` else entry.standIn and entry.standIn.sound
-		assert((made and made.SoundId) == expected, `{name} plays the wrong thing`)
+		assert(entry.id ~= "" and not seen[entry.id], `{name} has no ID of its own`)
+		seen[entry.id] = true
+		assert(folder:FindFirstChild(name).SoundId == `rbxassetid://{entry.id}`, `{name} plays the wrong thing`)
 	end
 	for _, name in { "menuMusic", "rideMusic", "click", "coin", "land" } do
 		assert(fake.played[name], `{name} never played`)
