@@ -8,12 +8,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local BikeConfig = require(ReplicatedStorage.Shared.Config.BikeConfig)
+local BikeParts = require(script.Parent.BikeParts)
 local PartKit = require(script.Parent.PartKit)
-local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
+local RiderParts = require(script.Parent.RiderParts)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
-
-local WHEEL_RADIUS = PhysicsConfig.wheelRadius
-local WHEEL_WIDTH = 0.65
 
 local HIP = Vector3.new(-0.75, 1.05, 0)
 local HAND = Vector3.new(1.08, 1.55, 0)
@@ -23,6 +21,7 @@ local HEAD_REACH = 0.85
 local ARM = 0.88
 local LEG = 1.15
 local SIDE = 0.5 -- how far arms and legs sit from the middle
+local FAR_SHADE = 0.35 -- how much darker the far arm and leg are, to tell them apart
 local RIDER_CENTRE = CFrame.new(-0.2, 1.6, 0)
 
 export type RiderPose = {
@@ -50,13 +49,14 @@ local function joint(a: Vector3, b: Vector3, length: number, side: number): Vect
 end
 
 function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
-	-- The paint covers the panels; the rest keeps its usual colours. The rider's
-	-- helmet has a stripe to match.
-	local usual, rider = Theme.Bike, Theme.Rider
-	local colors = {
+	-- The paint and gear cover some parts; the rest keep their usual colours.
+	local usual, usualGear = Theme.Bike, Theme.Rider
+	local gear: BikeConfig.Gear = paint.gear or {}
+	local colors: BikeParts.Colors = {
 		body = paint.body,
 		highlight = paint.highlight,
 		shadow = paint.shadow,
+		graphic = paint.graphicColor or paint.highlight,
 		rim = paint.rim or usual.rim,
 		frame = paint.frame or usual.frame,
 		tire = usual.tire,
@@ -65,8 +65,21 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 		seat = usual.seat,
 		engine = usual.engine,
 		grip = usual.grip,
+		outline = Theme.UI.outline,
 	}
-	local accent: PartKit.Options? = if paint.glow then { material = Enum.Material.Neon } else nil
+	local rider: RiderParts.Colors = {
+		helmet = gear.helmet or usualGear.helmet,
+		helmetAccent = gear.helmetAccent or usualGear.helmetAccent,
+		visor = usualGear.visor,
+		visorShine = usualGear.visorShine,
+		jersey = gear.jersey or usualGear.jersey,
+		jerseyAccent = gear.jerseyAccent or usualGear.jerseyAccent,
+		pants = gear.pants or usualGear.pants,
+		gloves = usualGear.gloves,
+		boots = usualGear.boots,
+		outline = Theme.UI.outline,
+	}
+	local glow: PartKit.Options? = if paint.glow then { material = Enum.Material.Neon } else nil
 	local model = Instance.new("Model")
 	model.Name = "Bike"
 
@@ -88,110 +101,76 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 	end
 
 	local function buildWheel(holder: Instance)
-		PartKit.disc(holder, WHEEL_RADIUS, WHEEL_WIDTH, Vector3.zero, colors.tire)
-		PartKit.disc(holder, WHEEL_RADIUS - 0.33, WHEEL_WIDTH + 0.04, Vector3.zero, colors.rim)
-		PartKit.disc(holder, WHEEL_RADIUS - 0.45, WHEEL_WIDTH + 0.06, Vector3.zero, colors.tread)
-		for index = 0, 2 do
-			local turn = CFrame.Angles(0, 0, math.pi / 3 * index)
-			PartKit.block(holder, Vector3.new((WHEEL_RADIUS - 0.42) * 2, 0.1, WHEEL_WIDTH + 0.1), turn, colors.rim)
-		end
-		PartKit.disc(holder, 0.27, WHEEL_WIDTH + 0.2, Vector3.zero, colors.hub)
-		-- Knobbly tread. The knobs stay inside the wheel's collision circle.
-		for index = 0, 11 do
-			local turn = CFrame.Angles(0, 0, math.pi / 6 * index)
-			PartKit.block(
-				holder,
-				Vector3.new(0.16, 0.26, WHEEL_WIDTH + 0.08),
-				turn * CFrame.new(0, WHEEL_RADIUS - 0.13, 0),
-				colors.tread
-			)
-		end
+		BikeParts.wheel(holder, colors)
 	end
 	local rear, front = group(buildWheel), group(buildWheel)
-
 	local body = group(function(holder)
-		local v = Vector2.new
-		-- Frame, engine and exhaust
-		PartKit.polygon(holder, { v(-0.75, -0.75), v(0.75, -0.75), v(1.05, 0.2), v(-0.9, 0.45) }, 0, 0.5, colors.frame)
-		PartKit.disc(holder, 0.5, 0.8, Vector3.new(0.05, -0.32, 0), colors.engine)
-		PartKit.disc(holder, 0.26, 0.9, Vector3.new(0.05, -0.32, 0), colors.hub)
-		for index = 0, 2 do
-			PartKit.block(
-				holder,
-				Vector3.new(0.75, 0.1, 0.78),
-				CFrame.new(0.42, 0.12 + index * 0.17, 0) * CFrame.Angles(0, 0, 0.25),
-				colors.engine
-			)
-		end
-		PartKit.rod(holder, 0.11, Vector3.new(0.55, -0.1, 0.42), Vector3.new(-0.7, 0.02, 0.5), colors.rim)
-		PartKit.rod(holder, 0.21, Vector3.new(-0.7, 0.05, 0.5), Vector3.new(-2.1, 0.62, 0.5), colors.rim)
-		PartKit.rod(holder, 0.23, Vector3.new(-1.85, 0.52, 0.5), Vector3.new(-2.14, 0.64, 0.5), colors.hub)
-		-- Tank and radiator shroud
-		PartKit.polygon(holder, { v(-0.45, 0.55), v(1.25, 0.25), v(1.4, 1.1), v(0.55, 1.35), v(-0.2, 1.0) }, 0, 0.82, colors.body)
-		PartKit.polygon(holder, { v(0.15, 0.62), v(1.45, -0.05), v(1.5, 0.8) }, 0, 0.98, colors.shadow)
-		PartKit.polygon(holder, { v(0.1, 0.82), v(1.2, 0.95), v(0.62, 1.2) }, 0, 0.9, colors.highlight, accent)
-		-- Seat, side panel and rear fender
-		PartKit.polygon(holder, { v(-1.95, 0.98), v(-0.1, 0.72), v(0.15, 1.02), v(-1.9, 1.22) }, 0, 0.62, colors.seat)
-		PartKit.polygon(holder, { v(-1.75, 0.95), v(-0.85, 0.25), v(-0.25, 0.75) }, 0, 0.9, colors.shadow)
-		PartKit.polygon(holder, { v(-1.3, 0.72), v(-2.95, 1.12), v(-2.9, 1.26), v(-1.5, 1.05) }, 0, 0.7, colors.body)
-		-- Front fender and number plate
-		PartKit.polygon(holder, { v(1.2, 0.5), v(2.75, 0.62), v(3.25, 0.4), v(2.7, 0.82), v(1.3, 0.78) }, 0, 0.72, colors.body)
-		PartKit.polygon(holder, { v(1.4, 0.85), v(1.72, 0.92), v(1.55, 1.6), v(1.25, 1.55) }, 0, 0.66, colors.highlight, accent)
-		-- Handlebars and footpegs
-		PartKit.rod(holder, 0.09, Vector3.new(1.28, 1.1, 0), Vector3.new(1.12, 1.58, 0), colors.frame)
-		PartKit.rod(holder, 0.09, Vector3.new(1.1, 1.58, -0.8), Vector3.new(1.1, 1.58, 0.8), colors.grip)
-		PartKit.rod(holder, 0.13, Vector3.new(1.1, 1.58, 0.45), Vector3.new(1.1, 1.58, 0.85), colors.grip)
-		PartKit.block(holder, Vector3.new(0.4, 0.1, 1.5), CFrame.new(0.05, -0.85, 0), colors.hub)
+		BikeParts.body(holder, colors, paint.graphic, glow)
 	end)
 
 	-- Rods that stretch between the body and the wheels
 	local function link(radius: number, length: number, color: Color3): BasePart
 		return PartKit.rod(model, radius, Vector3.zero, Vector3.new(length, 0, 0), color)
 	end
-	local forks = { link(0.14, 1.5, colors.highlight), link(0.14, 1.5, colors.highlight) }
-	local forkTubes = { link(0.1, 1.5, colors.rim), link(0.1, 1.5, colors.rim) }
-	local swingarms = { link(0.14, 1.6, colors.frame), link(0.14, 1.6, colors.frame) }
+	local forks = { link(0.15, 1.1, colors.shadow), link(0.15, 1.1, colors.shadow) }
+	local forkTubes = { link(0.11, 1.9, colors.rim), link(0.11, 1.9, colors.rim) }
+	local swingarms = { link(0.15, 1.6, colors.frame), link(0.15, 1.6, colors.frame) }
 
 	-- Rider
 	local torso = group(function(holder)
-		local length = TORSO
-		PartKit.blob(holder, Vector3.new(0.95, length + 0.5, 0.95), CFrame.new(0, length / 2, 0), rider.jersey)
-		PartKit.blob(holder, Vector3.new(0.98, 0.42, 0.98), CFrame.new(0, length * 0.55, 0), rider.jerseyAccent)
-		PartKit.ball(holder, 0.45, Vector3.zero, rider.pants)
+		RiderParts.torso(holder, rider, TORSO)
 	end)
 	local head = group(function(holder)
-		PartKit.blob(holder, Vector3.new(1.34, 1.3, 1.16), CFrame.identity, rider.helmet)
-		-- Chin guard, goggles, stripe and peak
-		PartKit.blob(holder, Vector3.new(1.05, 0.6, 1.0), CFrame.new(0.24, -0.34, 0) * CFrame.Angles(0, 0, 0.12), rider.helmet)
-		PartKit.block(holder, Vector3.new(0.3, 0.12, 0.8), CFrame.new(0.62, -0.32, 0), paint.body)
-		PartKit.blob(holder, Vector3.new(0.95, 0.5, 1.22), CFrame.new(0.3, 0.02, 0), rider.visor)
-		PartKit.blob(holder, Vector3.new(0.34, 0.12, 1.28), CFrame.new(0.38, 0.1, 0) * CFrame.Angles(0, 0, -0.15), rider.visorShine)
-		PartKit.blob(holder, Vector3.new(1.1, 0.26, 1.2), CFrame.new(-0.12, 0.33, 0) * CFrame.Angles(0, 0, 0.1), paint.body)
-		PartKit.polygon(
-			holder,
-			{ Vector2.new(0.1, 0.5), Vector2.new(0.3, 0.26), Vector2.new(1.02, 0.36), Vector2.new(0.98, 0.46) },
-			0,
-			0.9,
-			paint.body
-		)
+		RiderParts.head(holder, rider)
 	end)
 
-	type Limb = { upper: BasePart, lower: BasePart, middle: BasePart, tip: BasePart, side: number }
-	local function limb(length: number, radius: number, upper: Color3, lower: Color3, tip: Color3, tipSize: Vector3, side: number): Limb
-		local along = Vector3.new(length, 0, 0)
-		return {
-			upper = PartKit.rod(model, radius, Vector3.zero, along, upper),
-			lower = PartKit.rod(model, radius * 0.92, Vector3.zero, along, lower),
-			middle = PartKit.ball(model, radius, Vector3.zero, upper),
-			tip = PartKit.blob(model, tipSize, CFrame.identity, tip),
-			side = side,
-		}
-	end
-	local gloveSize, bootSize = Vector3.new(0.46, 0.42, 0.44), Vector3.new(0.85, 0.42, 0.46)
-	local arms, legs = {}, {}
+	-- A stripe round the upper or lower half of a limb: a sleeve band or boot buckle
+	type Band = { part: BasePart, lower: boolean, at: number }
+	type Limb = {
+		upper: BasePart,
+		lower: BasePart,
+		middle: BasePart,
+		bands: { Band },
+		tip: { Follower },
+		side: number,
+	}
+	local arms: { Limb }, legs: { Limb } = {}, {}
 	for _, side in { SIDE, -SIDE } do
-		table.insert(arms, limb(ARM, 0.19, rider.jersey, rider.jersey, rider.gloves, gloveSize, side))
-		table.insert(legs, limb(LEG, 0.25, rider.pants, rider.boots, rider.boots, bootSize, side))
+		local wear = rider
+		if side < 0 then
+			wear = table.clone(rider)
+			for name, color in wear :: any do
+				(wear :: any)[name] = color:Lerp(rider.outline, FAR_SHADE)
+			end
+		end
+		local function limb(length: number, radius: number, upper: Color3, lower: Color3): Limb
+			local along = Vector3.new(length, 0, 0)
+			return {
+				upper = PartKit.rod(model, radius, Vector3.zero, along, upper),
+				lower = PartKit.rod(model, radius * 0.9, Vector3.zero, along, lower),
+				middle = PartKit.ball(model, radius, Vector3.zero, upper),
+				bands = {},
+				tip = {},
+				side = side,
+			}
+		end
+		local function band(to: Limb, lower: boolean, at: number, radius: number, width: number, color: Color3)
+			local part = PartKit.rod(model, radius, Vector3.zero, Vector3.new(width, 0, 0), color)
+			table.insert(to.bands, { part = part, lower = lower, at = at })
+		end
+		local arm = limb(ARM, 0.21, wear.jersey, wear.jersey)
+		band(arm, false, 0.55, 0.225, 0.16, wear.jerseyAccent)
+		arm.tip = group(function(holder)
+			RiderParts.glove(holder, wear)
+		end)
+		local leg = limb(LEG, 0.27, wear.pants, wear.boots)
+		band(leg, true, 0.24, 0.29, 0.12, wear.helmetAccent)
+		band(leg, true, 0.5, 0.265, 0.08, wear.helmetAccent)
+		leg.tip = group(function(holder)
+			RiderParts.boot(holder, wear)
+		end)
+		table.insert(arms, arm)
+		table.insert(legs, leg)
 	end
 
 	local function place(part: BasePart, cframe: CFrame)
@@ -215,7 +194,15 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 		place(limbParts.upper, base * PartKit.between(a, middle))
 		place(limbParts.lower, base * PartKit.between(middle, b))
 		place(limbParts.middle, base * CFrame.new(middle))
-		place(limbParts.tip, base * CFrame.new(b))
+		for _, band in limbParts.bands do
+			local top, bottom = a, middle
+			if band.lower then
+				top, bottom = middle, b
+			end
+			local along = CFrame.new((band.at - 0.5) * (bottom - top).Magnitude, 0, 0)
+			place(band.part, base * PartKit.between(top, bottom) * along)
+		end
+		follow(limbParts.tip, base * CFrame.new(b))
 	end
 
 	local function move(
@@ -240,8 +227,8 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 			local top = Vector3.new(1.32, 1.15, 0) + z
 			local axle = frontAxle + z
 			local direction = (top - axle).Unit
-			place(forks[index], root * PartKit.between(axle, axle + direction * 1.5))
-			place(forkTubes[index], root * PartKit.between(top, top - direction * 1.5))
+			place(forks[index], root * PartKit.between(axle, axle + direction * 1.1))
+			place(forkTubes[index], root * PartKit.between(top, top - direction * 1.9))
 			local pivot = Vector3.new(-0.55, -0.5, 0) + z
 			place(swingarms[index], root * PartKit.between(rearAxle + z, rearAxle + z + (pivot - rearAxle - z).Unit * 1.6))
 		end

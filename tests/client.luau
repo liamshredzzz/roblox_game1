@@ -433,6 +433,30 @@ test("no level has too much in it for a tablet", function()
 	pause()
 end)
 
+test("every bike can be built, stays light and has its wheels the right size", function()
+	local roblox = require("@lune/roblox")
+	local builder = harness.require(client:FindFirstChild("Builders"):FindFirstChild("BikeBuilder"))
+	local wheel = harness.shared("Config/PhysicsConfig").wheelRadius
+	local far = roblox.Vector3.new(100, 0, 0)
+	for _, item in harness.shared("Config/BikeConfig") do
+		local made = builder.build(workspace, item.paint)
+		made.move(roblox.CFrame.new(), -far, 0, far, 0, { lean = 0, limbs = 0 })
+		local count, reach = 0, 0
+		for _, part in made.model:GetDescendants() do
+			if part:IsA("BasePart") then
+				count += 1
+				local top = (part.CFrame * roblox.CFrame.new(0, part.Size.Y / 2, 0)).Position
+				if top.X > 90 and math.abs(top.Z) < 0.01 then -- on the front wheel
+					reach = math.max(reach, (top - far).Magnitude)
+				end
+			end
+		end
+		made.model:Destroy()
+		assert(count <= 350, `{item.name} has {count} parts`)
+		assert(reach > wheel - 0.05 and reach <= wheel, `{item.name} has wheels {reach} in radius`)
+	end
+end)
+
 print("Sound")
 
 test("every sound has an original file ready", function()

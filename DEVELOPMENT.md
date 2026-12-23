@@ -35,6 +35,11 @@ little off a believable time, or claim coins and stunts it did not earn, up to
 those limits. That is good enough for personal bests. Public leaderboards
 (Phase 7) need more, such as replaying recorded inputs on the server.
 
+**Bikes differ only in looks.** `BikeConfig` gives each one its paint, a painted
+graphic and the rider's matching gear. `BikeParts` and `RiderParts` hold the
+shapes, and `BikeBuilder` moves them. Every part moves every frame, so a test
+keeps a bike under 350 parts.
+
 **Obstacles are a function of time.** Where a moving obstacle is depends only on
 how long it is since the bike last set off, so it is in the same place on every
 try.
