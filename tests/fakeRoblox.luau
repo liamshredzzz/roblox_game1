@@ -38,6 +38,8 @@ fake.signalOf = signalOf
 for class, names in {
 	UserInputService = { "InputBegan", "InputChanged", "InputEnded", "WindowFocusReleased" },
 	GuiService = { "MenuOpened" },
+	Players = { "PlayerRemoving" },
+	RemoteEvent = { "OnServerEvent", "OnClientEvent" },
 	GuiObject = { "InputBegan", "MouseEnter", "MouseLeave" },
 	GuiButton = { "Activated", "MouseButton1Down", "MouseButton1Up" },
 } do
@@ -95,6 +97,23 @@ method("Workspace", "BulkMoveTo", function(_, parts, cframes)
 		part.CFrame = cframes[index]
 	end
 end)
+-- Messages arrive at once, as copies, the way Roblox passes tables.
+local function copy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local result = {}
+	for key, item in value do
+		result[key] = copy(item)
+	end
+	return result
+end
+method("RemoteEvent", "FireServer", function(self, kind, value)
+	signalOf(self, "OnServerEvent"):Fire(player, kind, copy(value))
+end)
+method("RemoteEvent", "FireClient", function(self, _, value)
+	signalOf(self, "OnClientEvent"):Fire(copy(value))
+end)
 method("ParticleEmitter", "Emit", function() end)
 -- Tweens finish at once.
 method("TweenService", "Create", function(_, instance, _, goal)
@@ -120,13 +139,18 @@ local function generator(seed)
 	return random
 end
 
+-- Time passes only when a frame is played.
+local clock = 0
+
 harness.globals = {
+	os = { clock = function() return clock end },
 	Random = { new = generator },
 	TweenInfo = { new = function() return {} end },
 	task = task,
 }
 
 function fake.frame(dt)
+	clock += dt
 	for _, run in fake.frames do
 		run(dt)
 	end

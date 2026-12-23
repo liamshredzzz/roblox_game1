@@ -8,10 +8,14 @@ checks types if [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) is
 installed. GitHub runs it on every pull request and before every publish.
 
 - `tests/physics.luau` rides the real simulation: speed, braking, slopes, landings,
-  wheelies, flips, loops, crashes, thin walls, moving platforms, frame rates, and
-  a bot that finishes the track from the start and from every checkpoint.
-- `tests/client.luau` runs the whole client against a stand-in for Roblox and
-  plays it with keys and touches.
+  wheelies, flips, loops, crashes, thin walls, obstacles, frame rates, and
+  a bot that finishes the test track.
+- `tests/levels.luau` rides every level with a good rider and a clumsy one, from
+  the start and from every checkpoint, and lands every flip that Flip School
+  asks for.
+- `tests/rules.luau` tries to cheat the server, and checks what runs earn.
+- `tests/client.luau` runs the server and the client together against a stand-in
+  for Roblox, and plays the levels with keys and touches.
 
 The stand-in cannot show how the game looks, feels or performs.
 
@@ -25,6 +29,10 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The bike feels good: speed, braking, spin in the air, landings
 - [ ] Crashes feel fair, and riding again is quick
 - [ ] Dust, crash puffs and floating words look right
+- [ ] The level picker, pause panel and results fit the screen
+- [ ] Star times feel fair: three stars takes a good run, not a perfect one
+- [ ] Falling planks and coins look right
+- [ ] The server accepts real runs, on a slow connection too
 - [ ] The ride is smooth, with no stutter
 - [ ] The Roblox menu pauses the ride
 - [ ] Two players in one server do not see or affect each other

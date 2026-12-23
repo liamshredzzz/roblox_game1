@@ -3,6 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 
@@ -45,6 +46,40 @@ function UIComponents.panel(parent: Instance, size: UDim2, color: Color3?, trans
 	UIComponents.round(frame)
 	frame.Parent = parent
 	return frame
+end
+
+-- A dark sheet over the whole screen, hidden to begin with.
+function UIComponents.overlay(gui: ScreenGui, name: string): Frame
+	local sheet = Instance.new("Frame")
+	sheet.Name = name
+	sheet.Active = true
+	sheet.BackgroundColor3 = Theme.UI.navy
+	sheet.BackgroundTransparency = 0.45
+	sheet.BorderSizePixel = 0
+	sheet.Size = UDim2.fromScale(1, 1)
+	sheet.Visible = false
+	sheet.Parent = gui
+	return sheet
+end
+
+-- A panel in the middle of a sheet. It shrinks to fit a small phone and grows a
+-- little on a tablet.
+function UIComponents.card(sheet: Frame, width: number, height: number): Frame
+	local card = UIComponents.panel(sheet, UDim2.fromOffset(width, height), Theme.UI.panel)
+	card.AnchorPoint = Vector2.new(0.5, 0.5)
+	card.Position = UDim2.fromScale(0.5, 0.5)
+	UIComponents.outline(card, Theme.UI.outline)
+
+	local scale = Instance.new("UIScale")
+	scale.Parent = card
+	local camera = Workspace.CurrentCamera :: Camera
+	local function fit()
+		local screen = camera.ViewportSize
+		scale.Scale = math.clamp(math.min((screen.X - 24) / width, (screen.Y - 24) / height), 0.4, 1.35)
+	end
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	fit()
+	return card
 end
 
 function UIComponents.label(parent: Instance, text: string, textSize: number, size: UDim2, position: UDim2): TextLabel
@@ -121,6 +156,34 @@ function UIComponents.arrow(parent: Instance, x: number, y: number, size: number
 	UIComponents.bar(holder, 0.7, 0.5, 0.68, 0.22, 45, color)
 	holder.Parent = parent
 	return holder
+end
+
+-- Three stars in a row, filled up to a count.
+export type Stars = { holder: Frame, set: (count: number) -> (), labels: { TextLabel } }
+
+function UIComponents.stars(parent: Instance, size: number, position: UDim2, anchor: Vector2): Stars
+	local holder = Instance.new("Frame")
+	holder.AnchorPoint = anchor
+	holder.BackgroundTransparency = 1
+	holder.Position = position
+	holder.Size = UDim2.fromOffset(size * 3.3, size)
+	holder.Parent = parent
+	local labels: { TextLabel } = {}
+	for index = 1, 3 do
+		local label = UIComponents.label(holder, "★", size, UDim2.fromOffset(size, size), UDim2.fromOffset(size * 1.15 * (index - 1), 0))
+		label.Name = `Star{index}`
+		label.TextColor3 = Theme.UI.emptyStar
+		labels[index] = label
+	end
+	return {
+		holder = holder,
+		labels = labels,
+		set = function(count: number)
+			for index, label in labels do
+				label.TextColor3 = if index <= count then Theme.UI.yellow else Theme.UI.emptyStar
+			end
+		end,
+	}
 end
 
 return UIComponents

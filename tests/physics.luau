@@ -276,17 +276,111 @@ test("rides loops at speed, and falls off slow ones", function()
 	assert(state.x < 75, "coasted through")
 end)
 
-test("rides a moving platform", function()
+local BOX = { { x = -20, y = 0 }, { x = 20, y = 0 }, { x = 20, y = -2 }, { x = -20, y = -2 } }
+
+test("standing still, a lean rocks the bike but does not tip it over", function()
+	for _, lean in { -1, 1 } do
+		local geometry = flat()
+		local state = Sim.spawn(geometry, 0, 0)
+		run(state, geometry, 3, input(false, false, lean), function(s)
+			assert(math.abs(s.angle) < 0.15, `tipped to {math.deg(s.angle)} degrees`)
+		end)
+	end
+end)
+
+test("rides a sliding platform", function()
 	local geometry = Collision.new()
-	local box = { { x = -20, y = 0 }, { x = 20, y = 0 }, { x = 20, y = -2 }, { x = -20, y = -2 } }
-	Collision.addMover(geometry, box, function(time)
-		return 10 * math.sin(time * 0.8), 5 * math.sin(time * 1.3)
-	end)
+	Collision.addMover(geometry, 0, 0, BOX, { kind = "slide", dx = 12, dy = 8, period = 5 })
 	local state = Sim.spawn(geometry, 0, 0)
 	run(state, geometry, 10, IDLE, function(s)
-		near(s.x, 10 * math.sin(s.time * 0.8), 6, "place on platform")
-		near(s.y - 5 * math.sin(s.time * 1.3), Sim.REST_HEIGHT, 0.4, "height on platform")
+		local along = (1 - math.cos(2 * math.pi * s.time / 5)) / 2
+		near(s.x, 12 * along, 6, "place on platform")
+		near(s.y - 8 * along, Sim.REST_HEIGHT, 0.4, "height on platform")
 	end)
+end)
+
+test("a swinging bumper knocks the bike, and a spinning hazard crashes it", function()
+	local geometry = flat()
+	local pad = { { x = -2, y = -10 }, { x = 2, y = -10 }, { x = 2, y = -14 }, { x = -2, y = -14 } }
+	Collision.addMover(geometry, 6, 16, pad, { kind = "swing", degrees = 50, period = 3 })
+	local state = Sim.spawn(geometry, 0, 0)
+	local moved = 0
+	run(state, geometry, 4, IDLE, function(s)
+		moved = math.max(moved, math.abs(s.x))
+	end)
+	assert(moved > 3, "was not pushed")
+
+	geometry = flat()
+	Collision.addMover(geometry, 5, 4, { { x = -9, y = 0.5 }, { x = 9, y = 0.5 }, { x = 9, y = -0.5 }, { x = -9, y = -0.5 } }, { kind = "spin", period = 4 }, { hazard = true })
+	state = Sim.spawn(geometry, -10, 0)
+	run(state, geometry, 4, GO)
+	assert(crashOf(state) == "hazard", "missed the blade")
+end)
+
+test("a plank collapses only after it is ridden on, and a restart mends it", function()
+	local geometry = Collision.new()
+	Collision.addMover(geometry, 0, 0, BOX, { kind = "collapse", delay = 0.4 })
+	Collision.addMover(geometry, 60, 0, BOX, { kind = "collapse", delay = 0.4 })
+	for _ = 1, 2 do
+		local state = Sim.spawn(geometry, 0, 0)
+		run(state, geometry, 0.35, IDLE)
+		near(state.y, Sim.REST_HEIGHT, 0.1, "height before it falls")
+		run(state, geometry, 1.5, IDLE)
+		assert(state.y < -10, "did not fall")
+		assert(state.touched[1] and not state.touched[2], "the wrong plank fell")
+	end
+end)
+
+test("a spring throws the bike the same height every time", function()
+	local heights = {}
+	for _, speed in { 20, 45, 70 } do
+		local geometry = flat()
+		Collision.addOutline(geometry, { { x = 20, y = 0 }, { x = 20.6, y = 0.6 }, { x = 25, y = 0.6 }, { x = 25.6, y = 0 } }, false, { launchY = 62 })
+		local state = Sim.spawn(geometry, 0, 0)
+		state.vx = speed
+		local highest = 0
+		run(state, geometry, 3, IDLE, function(s)
+			highest = math.max(highest, s.y)
+		end)
+		assert(count(state, "launch") == 1, `{count(state, "launch")} launches at {speed}`)
+		assert(not crashOf(state), `crashed at {speed}`)
+		table.insert(heights, highest)
+	end
+	assert(math.max(table.unpack(heights)) - math.min(table.unpack(heights)) < 4, `heights {table.concat(heights, ", ")}`)
+end)
+
+test("a conveyor carries the bike, and ice is slippery", function()
+	local geometry = Collision.new()
+	local belt = { { x = -200, y = 0 }, { x = 400, y = 0 }, { x = 400, y = -5 }, { x = -200, y = -5 } }
+	Collision.addOutline(geometry, belt, true, { flow = 20 })
+	local state = Sim.spawn(geometry, 0, 0)
+	run(state, geometry, 10, IDLE)
+	assert(state.vx > 12, `carried at {state.vx}`)
+
+	local function stopping(grip)
+		local ground = Collision.new()
+		Collision.addOutline(ground, belt, true, { grip = grip })
+		local bike = Sim.spawn(ground, -100, 0)
+		bike.vx = 50
+		while bike.vx > 2 and bike.time < 9 do
+			run(bike, ground, 1 / 60, BRAKE)
+		end
+		return bike.time
+	end
+	assert(stopping(0.2) > stopping(1) * 1.8, "stopped as fast on ice")
+end)
+
+test("rewards a wheelie once it is ridden out", function()
+	local geometry = flat()
+	local state = Sim.spawn(geometry, 0, 0)
+	run(state, geometry, 0.5, GO)
+	run(state, geometry, 3, function(s)
+		local want = (0.6 - s.angle) * 5 - s.spin
+		return input(true, false, if want > 0.3 then -1 elseif want < -0.3 then 1 else 0)
+	end)
+	assert(count(state, "wheelie") == 0, "rewarded too soon")
+	run(state, geometry, 1.5, input(false, false, 1))
+	assert(count(state, "wheelie") == 1, `{count(state, "wheelie")} wheelies`)
 end)
 
 test("the same inputs always give the same ride", function()
@@ -338,7 +432,7 @@ local function rideFrom(point, options)
 	run(state, geometry, 45, function(s)
 		return if s.x > testTrack.finish.x then BRAKE else bot.input(testTrack, s, options)
 	end, function(s)
-		assert(s.y > testTrack.killHeight or s.x > testTrack.finish.x, `fell at x = {s.x}`)
+		assert(s.y > TrackBuilder.fallHeight(testTrack, s.x) or s.x > testTrack.finish.x, `fell at x = {s.x}`)
 		assert(not s.crashed or s.x > testTrack.finish.x, `crashed ({crashOf(s)}) at x = {s.x}`)
 	end)
 	assert(state.x > testTrack.finish.x - 5, `only reached x = {state.x}`)
@@ -362,7 +456,7 @@ test("the flip ramp has room for a flip", function()
 		run(state, geometry, 8, function(s)
 			local control = bot.input(testTrack, s, {})
 			local sign = testTrack.signs[5]
-			jumping = s.x > sign.x + 30 and s.x < sign.x + 160 and s.airTime > 0
+			jumping = s.x > sign.x + 30 and s.x < sign.x + 230 and s.airTime > 0
 			turned = if jumping then turned + s.spin / 60 else 0
 			if jumping and math.abs(turned) < 4.9 then
 				control.lean = lean

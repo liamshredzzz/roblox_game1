@@ -61,27 +61,48 @@ local function slab(
 	)
 end
 
+-- Drops points that make no visible difference, to save parts.
+local function simplify(points: { CollisionGeometry.Point }): { CollisionGeometry.Point }
+	local kept = { points[1] }
+	local from = 1
+	for index = 2, #points - 1 do
+		local a, b = points[from], points[index + 1]
+		for between = from + 1, index do
+			local point = points[between]
+			local line = a.y + (b.y - a.y) * (point.x - a.x) / (b.x - a.x)
+			if math.abs(point.y - line) > 0.05 then
+				table.insert(kept, points[index])
+				from = index
+				break
+			end
+		end
+	end
+	table.insert(kept, points[#points])
+	return kept
+end
+
 local function buildGround(folder: Instance, track: Track, chain: Chain, random: Random)
-	for index = 2, #chain.top do
-		local a, b = chain.top[index - 1], chain.top[index]
+	local top = simplify(chain.top)
+	for index = 2, #top do
+		local a, b = top[index - 1], top[index]
 		slab(folder, a, b, TURF, 0, 0.15, MIDDLE + 0.2, DEPTH + 0.4, palette.grass)
 		slab(folder, a, b, 0.42, 0.02, 0.1, MIDDLE + 0.35, DEPTH + 0.5, palette.grassHighlight)
 
 		-- Earth below. The turf hides small steps; long slopes need a wedge.
 		local low, high = math.min(a.y, b.y), math.max(a.y, b.y)
-		local top = low - 0.4
+		local earth = low - 0.4
 		PartKit.block(
 			folder,
-			Vector3.new(b.x - a.x, top - track.bottom, DEPTH),
-			CFrame.new((a.x + b.x) / 2, (top + track.bottom) / 2, MIDDLE),
+			Vector3.new(b.x - a.x, earth - track.bottom, DEPTH),
+			CFrame.new((a.x + b.x) / 2, (earth + track.bottom) / 2, MIDDLE),
 			palette.ground
 		)
 		if high - low > 1 then
 			local corner = if a.y < b.y then b else a
 			PartKit.triangle(
 				folder,
-				Vector2.new(a.x, top),
-				Vector2.new(b.x, top),
+				Vector2.new(a.x, earth),
+				Vector2.new(b.x, earth),
 				Vector2.new(corner.x, high - 0.4),
 				MIDDLE,
 				DEPTH,
@@ -94,7 +115,7 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 	local x = chain.top[1].x + random:NextNumber(3, 9)
 	local last = chain.top[#chain.top].x
 	while x < last - 4 do
-		local _, y = LevelBuilder.surface(track, x)
+		local _, y = TrackBuilder.surface(track, x)
 		local width = random:NextNumber(1.8, 4.5)
 		PartKit.blob(
 			folder,
@@ -116,9 +137,12 @@ local function buildBoardwalk(folder: Instance, track: Track, chain: Chain)
 	end
 
 	local first, last = chain.top[1], chain.top[#chain.top]
+	if last.x - first.x < 6 then
+		return
+	end
 	-- Gaps between the planks
 	for x = first.x + 2, last.x - 1, 2 do
-		local _, y = LevelBuilder.surface(track, x)
+		local _, y = TrackBuilder.surface(track, x)
 		PartKit.block(
 			folder,
 			Vector3.new(0.14, 0.52, DEPTH - 2.96),
@@ -128,7 +152,7 @@ local function buildBoardwalk(folder: Instance, track: Track, chain: Chain)
 		)
 	end
 	for _, x in { first.x + 1.5, last.x - 1.5 } do
-		local _, y = LevelBuilder.surface(track, x)
+		local _, y = TrackBuilder.surface(track, x)
 		for _, z in { FRONT - 2.6, BACK + 3 } do
 			local height = y - thickness - track.bottom
 			PartKit.block(folder, Vector3.new(1.1, height, 1.1), CFrame.new(x, y - thickness - height / 2, z), palette.woodDark)
@@ -300,11 +324,11 @@ end
 
 local function buildFence(folder: Instance, track: Track, x: number, z: number)
 	for index = 0, 3 do
-		local _, y = LevelBuilder.surface(track, x + index * 2.6)
+		local _, y = TrackBuilder.surface(track, x + index * 2.6)
 		PartKit.block(folder, Vector3.new(0.5, 3.2, 0.4), CFrame.new(x + index * 2.6, y + 1.4, z), palette.wood)
 	end
-	local _, startY = LevelBuilder.surface(track, x)
-	local _, endY = LevelBuilder.surface(track, x + 7.8)
+	local _, startY = TrackBuilder.surface(track, x)
+	local _, endY = TrackBuilder.surface(track, x + 7.8)
 	for _, height in { 1.1, 2.2 } do
 		slab(folder, { x = x - 0.6, y = startY + height }, { x = x + 8.4, y = endY + height }, 0.45, 0.2, 0, z + 0.3, 0.3, palette.woodDark)
 	end
@@ -333,14 +357,19 @@ local function decorate(folder: Instance, track: Track, random: Random)
 				return false
 			end
 		end
+		for _, obstacle in track.obstacles do
+			if math.abs(obstacle.x - place) < 14 then
+				return false
+			end
+		end
 		return track.finish == nil or math.abs((track.finish :: Marker).x + 5 - place) > 12
 	end
 
 	while x < finish do
-		local chain = LevelBuilder.surface(track, x)
-		local ahead = LevelBuilder.surface(track, x + 9)
+		local chain = TrackBuilder.surface(track, x)
+		local ahead = TrackBuilder.surface(track, x + 9)
 		if chain and ahead == chain and chain.style == "ground" and clear(x) and clear(x + 8) then
-			local _, y = LevelBuilder.surface(track, x)
+			local _, y = TrackBuilder.surface(track, x)
 			local kind = random:NextInteger(1, 10)
 			if kind <= 4 then
 				buildPalm(folder, x, y, random:NextNumber(-13, -10), random)
@@ -354,22 +383,6 @@ local function decorate(folder: Instance, track: Track, random: Random)
 		end
 		x += random:NextNumber(9, 19)
 	end
-end
-
--- The piece of track above or below x, and its height there.
-function LevelBuilder.surface(track: Track, x: number): (Chain?, number)
-	for _, chain in track.chains do
-		local top = chain.top
-		if x >= top[1].x and x <= top[#top].x then
-			for index = 2, #top do
-				local a, b = top[index - 1], top[index]
-				if x <= b.x then
-					return chain, a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x)
-				end
-			end
-		end
-	end
-	return nil, 0
 end
 
 function LevelBuilder.build(track: Track, parent: Instance): Level

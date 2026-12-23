@@ -14,6 +14,8 @@ the track can no longer be finished.
 | Hard to stop spinning | `airSpinDamping` up |
 | Reluctant to wheelie | `groundLeanTorque` up |
 | Too easy to loop over backwards | `groundLeanTorque` or `groundLeanSpeed` down |
+| Too easy to tip when standing still | `standingLeanShare` down |
+| Hard to lean at a crawl | `fullLeanSpeed` down |
 | Bouncy on landing | `reboundDamping` up |
 | Stiff over bumps | `springStiffness` down |
 | Slowed by curves and ramps | `compressionDamping` down |

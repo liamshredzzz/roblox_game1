@@ -121,7 +121,7 @@ local function averageHeight(track: TrackBuilder.Track, x: number): number
 			end
 		end
 	end
-	return if count > 0 then total / count else track.killHeight + 22
+	return if count > 0 then total / count else track.lowest
 end
 
 function EnvironmentBuilder.build(track: TrackBuilder.Track, parent: Instance): Environment
@@ -129,8 +129,7 @@ function EnvironmentBuilder.build(track: TrackBuilder.Track, parent: Instance): 
 	folder.Name = "Environment"
 	local random = Random.new(21)
 
-	local lowest = track.bottom + 45
-	local sea = lowest - 16
+	local sea = track.lowest - 16
 	local first = track.chains[1].top[1].x
 	local lastChain = track.chains[#track.chains].top
 	local last = lastChain[#lastChain].x

@@ -29,6 +29,8 @@ export type Event =
 	| { kind: "land", speed: number }
 	| { kind: "flip", turns: number, backward: boolean }
 	| { kind: "bigAir", seconds: number }
+	| { kind: "launch", speed: number }
+	| { kind: "wheelie", seconds: number }
 
 export type Wheel = {
 	compression: number,
@@ -51,6 +53,7 @@ export type State = {
 	rear: Wheel,
 	front: Wheel,
 	loopSides: { LoopSide },
+	touched: { [number]: number }, -- when each collapsing obstacle was first ridden on
 	crashed: boolean,
 	airTime: number,
 	groundTime: number,
@@ -58,6 +61,8 @@ export type State = {
 	jumpTurn: number,
 	jumpTime: number,
 	stuckTime: number,
+	wheelieTime: number,
+	sinceLaunch: number,
 	events: { Event },
 }
 
@@ -96,12 +101,15 @@ function MotorcycleSimulation.spawn(geometry: Geometry, x: number, groundY: numb
 		rear = createWheel(-config.wheelX),
 		front = createWheel(config.wheelX),
 		loopSides = loopSides,
+		touched = {},
 		crashed = false,
 		airTime = 0,
 		groundTime = 1,
 		jumpTurn = 0,
 		jumpTime = 0,
 		stuckTime = 0,
+		wheelieTime = 0,
+		sinceLaunch = 1,
 		events = {},
 	}
 end
@@ -156,6 +164,25 @@ local function resolveSolid(state: State, contact: Contact, rx: number, ry: numb
 	return inward, impulse
 end
 
+-- A spring always throws the bike the same way at the same speed, however it was
+-- hit, and calms its spin, so that the jump can be learnt.
+local function launch(state: State, contact: Contact)
+	local surface = contact.surface
+	local speed = math.sqrt(surface.launchX ^ 2 + surface.launchY ^ 2)
+	if speed == 0 or state.crashed then
+		return
+	end
+	local dx, dy = surface.launchX / speed, surface.launchY / speed
+	local away = state.vx * dx + state.vy * dy
+	state.vx += dx * (speed - away)
+	state.vy += dy * (speed - away)
+	state.spin *= 0.2
+	if state.sinceLaunch > 0.3 then
+		report(state, { kind = "launch", speed = speed })
+	end
+	state.sinceLaunch = 0
+end
+
 local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear: boolean, input: Input)
 	local localX = if isRear then -config.wheelX else config.wheelX
 	local cos, sin = math.cos(state.angle), math.sin(state.angle)
@@ -167,8 +194,7 @@ local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear:
 		state.x + wx,
 		state.y + wy,
 		config.wheelRadius,
-		state.time,
-		state.loopSides
+		state
 	)
 
 	wheel.grounded = #contacts > 0
@@ -176,8 +202,12 @@ local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear:
 	local lift, shiftX, shiftY = 0, 0, 0
 
 	for _, contact in contacts do
-		if contact.hazard then
+		if contact.surface.hazard then
 			crash(state, "hazard", 0)
+		end
+
+		if contact.mover > 0 and not state.touched[contact.mover] then
+			state.touched[contact.mover] = state.time
 		end
 
 		local nx, ny = contact.nx, contact.ny
@@ -204,8 +234,8 @@ local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear:
 		-- Along the ground. Forward is clockwise from the normal, so it keeps
 		-- meaning "the way the bike is heading" all the way round a loop.
 		local tx, ty = ny, -nx
-		local rolling = vx * tx + vy * ty
-		local gripLimit = config.tireGrip * contact.grip * (load * STEP + solidImpulse * 0.5)
+		local rolling = vx * tx + vy * ty - contact.surface.flow
+		local gripLimit = config.tireGrip * contact.surface.grip * (load * STEP + solidImpulse * 0.5)
 		local give = mobility(rx, ry, tx, ty)
 		local drive = 0 -- impulse along the ground
 
@@ -213,6 +243,9 @@ local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear:
 			drive = -math.clamp(rolling / give, -config.rollingResistance * 4 * STEP, config.rollingResistance * 4 * STEP)
 		elseif input.brake and rolling > 1 then
 			local share = if isRear then 1 - config.frontBrakeShare else config.frontBrakeShare
+			if not isRear and not state.rear.grounded then
+				share *= 0.15 -- ease off rather than send the rider over the bars
+			end
 			drive = -math.min(config.brakeDeceleration * share * STEP, rolling / give)
 		elseif input.brake then
 			if isRear and rolling > -config.reverseSpeed then
@@ -227,6 +260,8 @@ local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear:
 			local resistance = config.rollingResistance * STEP
 			drive = -math.clamp(rolling / give, -resistance, resistance)
 		end
+
+		launch(state, contact)
 
 		drive = math.clamp(drive, -gripLimit, gripLimit)
 		applyImpulse(state, rx, ry, tx * drive, ty * drive)
@@ -270,13 +305,12 @@ local function stepBody(state: State, geometry: Geometry): (boolean, boolean)
 			state.x + cx,
 			state.y + cy,
 			collider.radius,
-			state.time,
-			state.loopSides
+			state
 		)
 		for _, contact in contacts do
 			touching = true
 			riderTouching = riderTouching or collider.rider
-			if contact.hazard then
+			if contact.surface.hazard then
 				crash(state, "hazard", 0)
 			end
 
@@ -310,9 +344,21 @@ local function stepLean(state: State, lean: number, airborne: boolean)
 		state.spin += math.clamp(target - state.spin, -rate * STEP, rate * STEP)
 	else
 		if direction * state.spin < config.groundLeanSpeed then
-			state.spin += direction * config.groundLeanTorque / config.inertia * STEP
+			-- Leaning works through momentum: standing still, a lean only rocks the
+			-- bike. Leaning back toward upright always has full strength.
+			local pace = math.min(1, math.sqrt(state.vx ^ 2 + state.vy ^ 2) / config.fullLeanSpeed)
+			local strength = config.standingLeanShare + (1 - config.standingLeanShare) * pace
+			if direction * math.sin(state.angle) < -0.5 then
+				strength = 1
+			end
+			state.spin += direction * config.groundLeanTorque * strength / config.inertia * STEP
 		end
 		state.spin *= 1 - config.groundSpinDamping * STEP
+		-- A landing on one wheel can whip the bike round. Soak up what no rider
+		-- asked for. With both wheels down, turning fast just means a tight curve.
+		if not (state.rear.grounded and state.front.grounded) and math.abs(state.spin) > config.groundLeanSpeed then
+			state.spin *= 1 - config.whipDamping * STEP
+		end
 	end
 end
 
@@ -320,6 +366,7 @@ local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 	if not grounded then
 		state.airTime += STEP
 		state.groundTime = 0
+		state.wheelieTime = 0
 		state.jumpTurn += state.spin * STEP
 		state.jumpTime = math.max(state.jumpTime, state.airTime)
 		return
@@ -330,6 +377,14 @@ local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 	end
 	state.airTime = 0
 	state.groundTime += STEP
+	if state.rear.grounded and not state.front.grounded and state.vx > config.wheelieSpeed then
+		state.wheelieTime += STEP
+	else
+		if state.front.grounded and not state.crashed and state.wheelieTime > config.wheelieSeconds then
+			report(state, { kind = "wheelie", seconds = state.wheelieTime })
+		end
+		state.wheelieTime = 0
+	end
 
 	if state.groundTime < config.stuntSettleSeconds or state.jumpTime == 0 then
 		return
@@ -368,6 +423,7 @@ function MotorcycleSimulation.tick(state: State, geometry: Geometry, input: Inpu
 	for _ = 1, config.substepsPerTick do
 		local fallSpeed = -state.vy
 		state.time += STEP
+		state.sinceLaunch += STEP
 		state.vy = math.max(state.vy - config.gravity * STEP, -config.maxFallSpeed)
 
 		stepLoops(state, geometry)

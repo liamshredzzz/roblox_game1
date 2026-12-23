@@ -9,11 +9,15 @@ local BikeBuilder = require(script.Parent.Parent.Builders.BikeBuilder)
 local CameraController = require(script.Parent.CameraController)
 local CollisionGeometry = require(Shared.Physics.CollisionGeometry)
 local EffectsController = require(script.Parent.EffectsController)
+local EnvironmentBuilder = require(script.Parent.Parent.Builders.EnvironmentBuilder)
 local FixedStepper = require(Shared.Physics.FixedStepper)
 local GameConfig = require(Shared.Config.GameConfig)
 local InputController = require(script.Parent.InputController)
 local LevelBuilder = require(script.Parent.Parent.Builders.LevelBuilder)
+local LevelRegistry = require(Shared.Levels.LevelRegistry)
 local MotorcycleSimulation = require(Shared.Physics.MotorcycleSimulation)
+local Net = require(Shared.Net)
+local ObstacleBuilder = require(script.Parent.Parent.Builders.ObstacleBuilder)
 local PhysicsConfig = require(Shared.Config.PhysicsConfig)
 local Theme = require(Shared.Config.Theme)
 local TrackBuilder = require(Shared.Levels.TrackBuilder)
@@ -21,6 +25,7 @@ local TrackBuilder = require(Shared.Levels.TrackBuilder)
 local NO_INPUT: MotorcycleSimulation.Input = { throttle = false, brake = false, lean = 0 }
 local COAST: MotorcycleSimulation.Input = { throttle = false, brake = true, lean = 0 }
 local RIDER_RADIUS = 0.9
+local COIN_REACH = 3.4
 
 type Rider = { x: number, y: number, angle: number, vx: number, vy: number, spin: number }
 
@@ -30,17 +35,29 @@ export type Ride = {
 	finished: boolean,
 	paused: boolean,
 	progress: number,
+	coins: number, -- collected so far
+}
+
+-- What the rest of the game wants to hear about
+export type Listeners = {
+	go: () -> (), -- the first touch of the controls
+	checkpoint: (number: number) -> (),
+	finish: (claim: Net.FinishClaim) -> (),
 }
 
 local RideController = {}
 
-local ride: Ride = { time = 0, started = false, finished = false, paused = false, progress = 0 }
+local ride: Ride = { time = 0, started = false, finished = false, paused = false, progress = 0, coins = 0 }
 RideController.ride = ride
 
-local onFinish: (time: number) -> () = function() end
+local listeners: Listeners
+local world: Instance
+local loaded: Folder? = nil
 local track: TrackBuilder.Track
 local geometry: CollisionGeometry.Geometry
-local level: LevelBuilder.Level
+local scenery: LevelBuilder.Level
+local environment: EnvironmentBuilder.Environment
+local obstacles: ObstacleBuilder.Obstacles
 local bike: BikeBuilder.Bike
 local state: MotorcycleSimulation.State
 local stepper: FixedStepper.Stepper
@@ -48,6 +65,9 @@ local reached = 0 -- the last checkpoint passed
 local sinceCrash = 0
 local thrown: Rider? = nil
 local lean = 0
+local collected: { number } = {}
+local isCollected: { [number]: boolean } = {}
+local stunts: Net.StuntCounts
 
 local function spawnAt(marker: TrackBuilder.Marker)
 	state = MotorcycleSimulation.spawn(geometry, marker.x, marker.y)
@@ -68,9 +88,15 @@ end
 -- Back to the very start, with a fresh clock.
 function RideController.restart()
 	reached = 0
-	for _, checkpoint in level.checkpoints do
+	for _, checkpoint in scenery.checkpoints do
 		checkpoint.setActive(false)
 	end
+	obstacles.resetCoins()
+	collected = {}
+	table.clear(isCollected)
+	stunts = { frontFlip = 0, backFlip = 0, doubleFlip = 0, wheelie = 0, bigAir = 0 }
+	ride.coins = 0
+	ride.progress = 0
 	ride.time = 0
 	ride.started = false
 	ride.finished = false
@@ -102,7 +128,7 @@ local function moveRider(rider: Rider, dt: number)
 	rider.y += rider.vy * dt
 	rider.angle += rider.spin * dt
 	local contacts =
-		CollisionGeometry.query(geometry, rider.x, rider.y, RIDER_RADIUS, state.time, state.loopSides)
+		CollisionGeometry.query(geometry, rider.x, rider.y, RIDER_RADIUS, state)
 	for _, contact in contacts do
 		rider.x += contact.nx * contact.depth
 		rider.y += contact.ny * contact.depth
@@ -122,12 +148,19 @@ local function handleEvents()
 			sinceCrash = 0
 			throwRider()
 			EffectsController.crash(state.x, state.y)
-			EffectsController.words(if event.reason == "fell" then "SPLASH!" else "CRASH!", state.x, state.y + 6, Theme.UI.red)
+			EffectsController.words(if event.reason == "fell" then "OOPS!" else "CRASH!", state.x, state.y + 6, Theme.UI.red)
 		elseif event.kind == "land" then
 			if event.speed > 12 then
 				EffectsController.land(state.x, wheelY, event.speed)
 			end
 		elseif event.kind == "flip" then
+			if event.turns > 1 then
+				stunts.doubleFlip += 1
+			elseif event.backward then
+				stunts.backFlip += 1
+			else
+				stunts.frontFlip += 1
+			end
 			local name = if event.turns > 1 then "DOUBLE FLIP!" elseif event.backward then "BACKFLIP!" else "FRONTFLIP!"
 			if event.turns > 2 then
 				name = `{event.turns}X FLIP!`
@@ -135,23 +168,47 @@ local function handleEvents()
 			EffectsController.words(name, state.x + 4, state.y + 6)
 			EffectsController.celebrate(state.x, state.y + 3)
 		elseif event.kind == "bigAir" then
+			stunts.bigAir += 1
 			EffectsController.words("BIG AIR!", state.x + 4, state.y + 6)
+		elseif event.kind == "wheelie" then
+			stunts.wheelie += 1
+			EffectsController.words("WHEELIE!", state.x + 4, state.y + 6)
+		elseif event.kind == "launch" then
+			EffectsController.land(state.x, wheelY, 40)
 		end
 	end
 	table.clear(state.events)
+end
+
+local function collectCoins()
+	-- Measured from the middle of the bike and rider
+	local x, y = state.x, state.y + 0.6
+	for index, coin in track.coins do
+		if not isCollected[index] and math.abs(coin.x - x) < COIN_REACH then
+			if (coin.x - x) ^ 2 + (coin.y - y) ^ 2 < COIN_REACH ^ 2 then
+				isCollected[index] = true
+				table.insert(collected, index)
+				ride.coins += 1
+				obstacles.takeCoin(index)
+				EffectsController.coin(coin.x, coin.y)
+			end
+		end
+	end
 end
 
 local function checkProgress()
 	if state.crashed or ride.finished then
 		return
 	end
+	collectCoins()
 	for index = #track.checkpoints, reached + 1, -1 do
 		local marker = track.checkpoints[index]
 		if state.x >= marker.x then
 			for passed = reached + 1, index do
-				level.checkpoints[passed].setActive(true)
+				scenery.checkpoints[passed].setActive(true)
 			end
 			reached = index
+			listeners.checkpoint(index)
 			EffectsController.words("CHECKPOINT", marker.x + 4, marker.y + 12, Theme.UI.green)
 			EffectsController.celebrate(marker.x, marker.y + 8)
 			break
@@ -163,7 +220,7 @@ local function checkProgress()
 		if state.x >= finish.x then
 			ride.finished = true
 			EffectsController.celebrate(finish.x + 2, finish.y + 6)
-			onFinish(ride.time)
+			listeners.finish({ time = ride.time, coins = collected, stunts = stunts })
 		end
 	end
 end
@@ -202,19 +259,19 @@ local function draw(dt: number)
 	end
 end
 
--- Runs one frame and returns where the camera ended up.
-function RideController.update(dt: number): (number, number)
+function RideController.update(dt: number)
 	if not ride.paused then
 		local input = if ride.finished then COAST else InputController.read()
-		if input.throttle or input.brake or input.lean ~= 0 then
+		if not ride.started and (input.throttle or input.brake or input.lean ~= 0) then
 			ride.started = true
+			listeners.go()
 		end
 		if ride.started and not ride.finished then
 			ride.time += dt
 		end
 
 		FixedStepper.advance(stepper, state, geometry, input, dt)
-		if state.y < track.killHeight and not ride.finished then
+		if state.y < TrackBuilder.fallHeight(track, state.x) and not ride.finished then
 			MotorcycleSimulation.crash(state, "fell")
 		end
 		handleEvents()
@@ -237,16 +294,34 @@ function RideController.update(dt: number): (number, number)
 
 	draw(if ride.paused then 0 else dt)
 	local pose = FixedStepper.pose(stepper)
-	return CameraController.update(pose.x, pose.y, state.vx, state.vy, state.airTime, if ride.paused then 0 else dt)
+	local cameraX, cameraY =
+		CameraController.update(pose.x, pose.y, state.vx, state.vy, state.airTime, if ride.paused then 0 else dt)
+	environment.follow(cameraX, cameraY)
+	obstacles.update(cameraX, state.time, state.touched)
 end
 
-function RideController.start(newTrack: TrackBuilder.Track, parent: Instance, finished: (time: number) -> ())
-	track = newTrack
-	onFinish = finished
+-- Clears away the current level and builds another.
+function RideController.load(level: LevelRegistry.Level)
+	if loaded then
+		loaded:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "Course"
+	loaded = folder
+
+	track = level.track
 	geometry = TrackBuilder.createGeometry(track)
-	level = LevelBuilder.build(track, parent)
-	bike = BikeBuilder.build(parent)
+	environment = EnvironmentBuilder.build(track, folder)
+	scenery = LevelBuilder.build(track, folder)
+	obstacles = ObstacleBuilder.build(track, folder)
+	folder.Parent = world
 	RideController.restart()
+end
+
+function RideController.start(parent: Instance, newListeners: Listeners)
+	world = parent
+	listeners = newListeners
+	bike = BikeBuilder.build(parent)
 end
 
 return RideController

@@ -82,6 +82,10 @@ function EffectsController.crash(x: number, y: number)
 	emit(sparkle, x, y, 12)
 end
 
+function EffectsController.coin(x: number, y: number)
+	emit(sparkle, x, y, 4)
+end
+
 function EffectsController.celebrate(x: number, y: number)
 	emit(sparkle, x, y, 16)
 end
