@@ -17,6 +17,8 @@ local height = 0
 local zoom = 0
 local high = 0
 local menu = false
+local chased = 0 -- 0 to 1
+local below = 0
 local shaking = 0
 local clock = 0
 local shakes = true
@@ -59,9 +61,11 @@ function CameraController.snap(y: number)
 	height = y + config.height
 	zoom = 0
 	high = 0
+	chased = 0
+	below = 0
 end
 
--- above is how far the bike is over the track.
+-- above is how far the bike is over the track, and chaser what is after it.
 function CameraController.update(
 	x: number,
 	y: number,
@@ -69,6 +73,7 @@ function CameraController.update(
 	vy: number,
 	airTime: number,
 	above: number,
+	chaser: string?,
 	dt: number
 ): (number, number)
 	local camera = Workspace.CurrentCamera
@@ -79,6 +84,11 @@ function CameraController.update(
 		targetLead = config.leadMenu
 	elseif vx < -4 then
 		targetLead = -config.leadSlow * 0.5
+	end
+	chased = approach(chased, if chaser and not menu then 1 else 0, config.chasedSpeed, dt)
+	below = approach(below, if chaser == "lava" and not menu then config.dropChased else 0, config.chasedSpeed, dt)
+	if not menu then
+		targetLead += (config.leadChased - targetLead) * chased
 	end
 	lead = approach(lead, targetLead, config.leadSpeed, dt)
 
@@ -93,6 +103,7 @@ function CameraController.update(
 	zoom = approach(zoom, math.max(pace * 0.6, jump), config.zoomSpeed, dt)
 
 	local cameraX = x + lead
+	local cameraY = height - below
 	clock += dt
 	shaking = math.max(0, shaking - dt * config.shakeFade)
 	local jolt = shaking * shaking * config.shakeSize
@@ -100,8 +111,8 @@ function CameraController.update(
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = config.fieldOfView
 	-- With no rotation a camera looks along -Z, which is straight at the track.
-	camera.CFrame = CFrame.new(cameraX + shakeX, height + shakeY, baseDistance(camera) * (1 + config.zoomOut * zoom + config.highZoom * high))
-	return cameraX, height
+	camera.CFrame = CFrame.new(cameraX + shakeX, cameraY + shakeY, baseDistance(camera) * (1 + config.zoomChased * chased + config.zoomOut * zoom + config.highZoom * high))
+	return cameraX, cameraY
 end
 
 return CameraController

@@ -1,5 +1,5 @@
 --!strict
--- Four big thumb buttons: lean on the left, brake and go on the right.
+-- Four big round thumb buttons: lean on the left, brake and go on the right.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -11,10 +11,13 @@ local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UI = require(script.Parent.UIComponents)
 
 type Action = InputController.Action
-type Pad = { action: Action, button: TextButton, held: boolean, scale: UIScale, activeColor: Color3 }
+type Pad = { action: Action, button: TextButton, face: Frame, ring: UIStroke, held: boolean, style: UI.ButtonStyle }
 
 local config = GameConfig.Touch
-local IDLE_TRANSPARENCY = 0.25
+-- Shares of a button's size
+local DISC = 0.88
+local RAISED = 0.46 -- the middle of the face
+local SINK = 0.06 -- how far it goes down when held
 
 local TouchControls = {}
 
@@ -22,59 +25,70 @@ local gui: ScreenGui
 local pads: { Pad } = {}
 local size = 1
 
--- A little bike tipping one way, with an arrow
-local function drawLean(button: GuiObject, direction: number)
-	local color = Theme.UI.white
-	local bike = Instance.new("Frame")
-	bike.AnchorPoint = Vector2.new(0.5, 0.5)
-	bike.Position = UDim2.fromScale(0.5 - direction * 0.08, 0.4)
-	bike.Size = UDim2.fromScale(0.5, 0.5)
-	bike.BackgroundTransparency = 1
-	bike.Rotation = direction * 24
-	bike.Parent = button
-	for _, x in { 0.18, 0.82 } do
-		local wheel = Instance.new("Frame")
-		wheel.AnchorPoint = Vector2.new(0.5, 0.5)
-		wheel.Position = UDim2.fromScale(x, 0.62)
-		wheel.Size = UDim2.fromScale(0.34, 0.34)
-		wheel.BackgroundTransparency = 1
-		UI.round(wheel, UDim.new(0.5, 0))
-		UI.outline(wheel, color, 3)
-		wheel.Parent = bike
-	end
-	UI.bar(bike, 0.5, 0.46, 0.62, 0.14, 0, color)
-	UI.bar(bike, 0.78, 0.36, 0.34, 0.11, 70, color)
-	UI.arrow(button, 0.5 + direction * 0.33, 0.4, 0.2, direction * 90, color)
+-- What each button shows. Drawn twice: a dark copy just below, then the white.
+local function drawLean(icon: GuiObject, direction: number, color: Color3)
+	UI.turnArrow(icon, 0.5, 0.58, 0.32, 0.15, -direction * 100, direction * 75, color)
 end
 
-local function drawPedal(button: GuiObject, up: boolean)
-	local turn = if up then 0 else 180
-	UI.arrow(button, 0.5, 0.31, 0.36, turn, Theme.UI.white)
-	UI.arrow(button, 0.5, 0.5, 0.36, turn, Theme.UI.white)
+local function drawGo(icon: GuiObject, color: Color3)
+	UI.triangle(icon, 0.54, 0.5, 0.95, 90, color)
 end
 
-local function createPad(action: Action, name: string, activeColor: Color3): Pad
+local function drawStop(icon: GuiObject, color: Color3)
+	UI.round(UI.bar(icon, 0.5, 0.5, 0.62, 0.62, 0, color), UDim.new(0.2, 0))
+end
+
+local function createPad(action: Action, name: string, style: UI.ButtonStyle, draw: (icon: GuiObject, color: Color3) -> ()): Pad
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AutoButtonColor = false
+	button.BackgroundTransparency = 1
 	button.Text = ""
-	button.BackgroundColor3 = Theme.UI.navy
-	button.BackgroundTransparency = IDLE_TRANSPARENCY
-	button.BorderSizePixel = 0
-	UI.round(button, UDim.new(0.28, 0))
-	UI.outline(button, Theme.UI.cream, 3)
-	local scale = Instance.new("UIScale")
-	scale.Parent = button
 
-	local label = UI.label(button, name, 14, UDim2.fromScale(1, 0.2), UDim2.fromScale(0, 0.74))
+	-- Tall enough to go around the face both up and pressed in
+	local lip = UI.bar(button, 0.5, RAISED + SINK / 2, DISC, DISC + SINK, 0, style.lip)
+	lip.Name = "Lip"
+	local ring = UI.outline(lip, Theme.UI.outline, 4)
+	local face = UI.dot(button, 0.5, RAISED, DISC, style.face)
+	face.Name = "Face"
+	face.ZIndex = 2
+	local shade = Instance.new("UIGradient")
+	shade.Color = Theme.buttonShade
+	shade.Rotation = 90
+	shade.Parent = face
+	-- Light on the top of the dome
+	local shine = UI.bar(face, 0.5, 0.11, 0.46, 0.1, 0, Theme.UI.white)
+	shine.BackgroundTransparency = 0.6
+
+	for _, layer in { { drop = 0.04, color = style.lip }, { drop = 0, color = Theme.UI.white } } do
+		local icon = Instance.new("Frame")
+		icon.Name = "Icon"
+		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.BackgroundTransparency = 1
+		icon.Position = UDim2.fromScale(0.5, 0.49 + layer.drop)
+		icon.Size = UDim2.fromScale(0.62, 0.62)
+		icon.ZIndex = if layer.drop > 0 then 2 else 3
+		draw(icon, layer.color)
+		icon.Parent = face
+	end
+
+	-- The name, on a tag across the bottom
+	local tag = UI.panel(button, UDim2.fromScale(0.3 + 0.07 * #name, 0.19), Theme.UI.outline)
+	tag.Name = "Tag"
+	tag.AnchorPoint = Vector2.new(0.5, 1)
+	tag.Position = UDim2.fromScale(0.5, 1)
+	tag.ZIndex = 3
+	UI.round(tag, UDim.new(0.5, 0))
+	local label = UI.label(tag, name, 14, UDim2.fromScale(0.86, 0.8), UDim2.fromScale(0.07, 0.1))
+	label.Font = Theme.Font.button
 	label.TextScaled = true
 	local limit = Instance.new("UITextSizeConstraint")
-	limit.MaxTextSize = 16
+	limit.MaxTextSize = 19
 	limit.Parent = label
 
 	button.Parent = gui
 	InputController.addTouchButton(action, button)
-	return { action = action, button = button, held = false, scale = scale, activeColor = activeColor }
+	return { action = action, button = button, face = face, ring = ring, held = false, style = style }
 end
 
 local function layOut()
@@ -82,25 +96,29 @@ local function layOut()
 	local view = if camera then camera.ViewportSize else Vector2.new(1024, 768)
 	local side = math.clamp(math.min(view.X, view.Y) * config.screenShare, config.smallest, config.largest) * size
 	local margin = Theme.Layout.margin
-	for index, pad in pads do
-		local fromLeft = index <= 2
-		local slot = if fromLeft then index - 1 else 4 - index
-		local offset = margin + slot * (side + config.gap) + side / 2
-		pad.button.AnchorPoint = Vector2.new(0.5, 0.5)
-		pad.button.Size = UDim2.fromOffset(side, side)
-		pad.button.Position = UDim2.new(if fromLeft then 0 else 1, if fromLeft then offset else -offset, 1, -margin - side / 2)
+	-- Outwards in, from each bottom corner
+	for _, corner in { { right = false, pads = { pads[1], pads[2] } }, { right = true, pads = { pads[4], pads[3] } } } do
+		local x = margin
+		for _, pad in corner.pads do
+			local across = if pad.action == "throttle" then side * config.goScale else side
+			local edge = if corner.right then 1 else 0
+			pad.button.AnchorPoint = Vector2.new(edge, 1)
+			pad.button.Size = UDim2.fromOffset(across, across)
+			pad.button.Position = UDim2.new(edge, if corner.right then -x else x, 1, -margin)
+			x += across + config.gap
+		end
 	end
 end
 
--- Lights up whichever controls are held, whether by thumb or by key.
+-- Presses in whichever controls are held, whether by thumb or by key.
 function TouchControls.update()
 	for _, pad in pads do
 		local held = InputController.isHeld(pad.action)
 		if held ~= pad.held then
 			pad.held = held
-			pad.button.BackgroundColor3 = if held then pad.activeColor else Theme.UI.navy
-			pad.button.BackgroundTransparency = if held then 0.1 else IDLE_TRANSPARENCY
-			pad.scale.Scale = if held then 0.93 else 1
+			pad.face.Position = UDim2.fromScale(0.5, if held then RAISED + SINK * 0.8 else RAISED)
+			pad.face.BackgroundColor3 = if held then pad.style.face:Lerp(Theme.UI.white, 0.2) else pad.style.face
+			pad.ring.Color = if held then Theme.UI.white else Theme.UI.outline
 		end
 	end
 end
@@ -118,15 +136,15 @@ end
 function TouchControls.start(parent: Instance)
 	gui = UI.screen("TouchControls", 1, Enum.ScreenInsets.DeviceSafeInsets, parent)
 	pads = {
-		createPad("leanBack", "LEAN BACK", Theme.UI.lightBlue),
-		createPad("leanForward", "LEAN FWD", Theme.UI.lightBlue),
-		createPad("brake", "BRAKE", Theme.UI.red),
-		createPad("throttle", "GO", Theme.UI.green),
+		createPad("leanBack", "LEAN BACK", Theme.Button.blue, function(icon, color)
+			drawLean(icon, -1, color)
+		end),
+		createPad("leanForward", "LEAN FWD", Theme.Button.blue, function(icon, color)
+			drawLean(icon, 1, color)
+		end),
+		createPad("brake", "BRAKE", Theme.Button.red, drawStop),
+		createPad("throttle", "GO", Theme.Button.green, drawGo),
 	}
-	drawLean(pads[1].button, -1)
-	drawLean(pads[2].button, 1)
-	drawPedal(pads[3].button, false)
-	drawPedal(pads[4].button, true)
 
 	layOut()
 	local camera = Workspace.CurrentCamera

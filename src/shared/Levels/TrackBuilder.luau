@@ -17,17 +17,27 @@ local FALL_DEPTH = 17 -- falling this far below the track nearby is a crash
 local FALL_REACH = 70
 local FALL_CELL = 20
 
-export type Style = "ground" | "wood"
+-- ice and belt look like ground and boardwalk, but slip and carry the bike along.
+export type Style = "ground" | "wood" | "ice" | "belt"
 
 export type Chain = {
 	style: Style,
 	top: { Point },
 	-- Solid ground reaches down to a fixed height; wood has a thickness.
 	thickness: number?,
+	surface: CollisionGeometry.SurfaceOptions?,
 }
 
 -- What an obstacle is, which decides how it is drawn
-export type Look = "plank" | "platform" | "bumper" | "spring" | "ramp" | "blade"
+export type Look =
+	"plank" | "platform" | "bumper" | "spring" | "ramp" | "blade"
+	| "cart" | "lift" | "carriage" | "gear" | "piston" -- to ride on
+	| "booster" -- throws the bike forward
+	| "wreckingBall" | "saw" | "crusher" | "icicle" | "rock" | "tnt" | "snowball" | "geyser" -- to stay clear of
+
+-- Large scenery that a level is built around. It never gets in the way.
+export type PropKind = "lighthouse" | "bigWheel" | "rails" | "tower" | "volcano"
+export type Prop = { kind: PropKind, x: number, y: number, length: number }
 
 -- Anything solid that is not part of the ground. Its outline is clockwise and
 -- relative to (x, y), which is also what it swings or spins about.
@@ -51,6 +61,8 @@ export type Track = {
 	obstacles: { Obstacle },
 	coins: { Marker },
 	signs: { Sign },
+	props: { Prop },
+	chases: { CollisionGeometry.Chase },
 	start: Marker,
 	checkpoints: { Marker },
 	finish: Marker?,
@@ -83,6 +95,8 @@ function TrackBuilder.new(id: string, name: string, x: number, y: number): Track
 			obstacles = {},
 			coins = {},
 			signs = {},
+			props = {},
+			chases = {},
 			start = { x = x, y = y },
 			checkpoints = {},
 			finish = nil,
@@ -149,19 +163,145 @@ function TrackBuilder.hill(self: TrackBuilder, length: number, rise: number): Tr
 	return self
 end
 
+local ICE_GRIP = 0.34
+
+local function newChain(self: TrackBuilder, style: Style, flow: number?)
+	self.chain = {
+		style = style,
+		top = { { x = self.x, y = self.y } },
+		thickness = if style == "wood" then 1.4 elseif style == "belt" then 2.2 else nil,
+		surface = if style == "ice" then { grip = ICE_GRIP } elseif flow then { flow = flow } else nil,
+	}
+	table.insert(self.track.chains, self.chain)
+end
+
 -- Ends the current piece of ground and starts another across a gap.
 function TrackBuilder.gap(self: TrackBuilder, length: number, rise: number, style: Style?): TrackBuilder
 	self.x += length
 	self.y += rise
 	self.angle = 0
-	local nextStyle: Style = style or "ground"
-	self.chain = {
-		style = nextStyle,
-		top = { { x = self.x, y = self.y } },
-		thickness = if nextStyle == "wood" then 1.4 else nil,
-	}
-	table.insert(self.track.chains, self.chain)
+	newChain(self, style or "ground")
 	return self
+end
+
+-- Changes what the track is made of from here on, without a gap. flow is how fast
+-- a belt runs: forward, or backward if it is negative.
+function TrackBuilder.become(self: TrackBuilder, style: Style, flow: number?): TrackBuilder
+	self.x += math.cos(self.angle) * 0.1
+	self.y += math.sin(self.angle) * 0.1
+	newChain(self, style, flow)
+	return self
+end
+
+-- The three shapes that most levels are made of ----------------------------------
+
+local TYPICAL_SPEED = 72
+
+-- Coins that follow the arc of a jump at an ordinary speed, down to the ground on
+-- the far side if that is `drop` lower.
+local function arcCoins(self: TrackBuilder, degrees: number, drop: number?)
+	local seconds = 0.55 + degrees / 48
+	if drop then
+		local up = TYPICAL_SPEED * math.sin(math.rad(degrees))
+		local flight = (up + math.sqrt(math.max(0, up * up + 2 * PhysicsConfig.gravity * drop))) / PhysicsConfig.gravity
+		seconds = math.min(seconds, flight - 0.1)
+	end
+	self:coinJump(math.max(3, math.floor(degrees / 8)), TYPICAL_SPEED, seconds)
+end
+
+local function takeOff(self: TrackBuilder, degrees: number, drop: number?)
+	self:kicker(degrees, if degrees < 41 then 56 else 70)
+	arcCoins(self, degrees, drop)
+end
+
+-- A jump over the top of a mound, down a slope on its far side.
+function TrackBuilder.hop(self: TrackBuilder, degrees: number, slope: number, length: number): TrackBuilder
+	takeOff(self, degrees)
+	if degrees >= 41 then
+		self:bend(0, 14)
+	end
+	return self:landing(slope, length)
+end
+
+-- Puts things in a gap. It is called at the lip, before the pen moves across.
+export type Fill = (pen: TrackBuilder) -> ()
+
+-- A jump across a gap, down a slope on the other side, which starts `drop` lower.
+function TrackBuilder.leap(
+	self: TrackBuilder,
+	degrees: number,
+	gap: number,
+	drop: number,
+	slope: number,
+	length: number,
+	style: Style?,
+	fill: Fill?
+): TrackBuilder
+	takeOff(self, degrees)
+	if fill then
+		fill(self)
+	end
+	return self:gap(gap, -drop, style):straight(5):landing(slope, length)
+end
+
+-- A jump across a gap on to something level.
+function TrackBuilder.skip(
+	self: TrackBuilder,
+	degrees: number,
+	gap: number,
+	drop: number,
+	length: number,
+	style: Style?,
+	fill: Fill?
+): TrackBuilder
+	takeOff(self, degrees, drop)
+	if fill then
+		fill(self)
+	end
+	return self:gap(gap, -drop, style):straight(length)
+end
+
+export type Ferry = {
+	degrees: number, -- the ramp up to it
+	reach: number, -- the gap before it
+	drop: number, -- how far below the ramp it is
+	length: number,
+	motion: ObstacleMotion.Motion,
+	look: Look?,
+	after: number, -- the gap behind it, and how far down the next ground is
+	down: number,
+	style: Style?,
+}
+
+-- A jump on to something that moves, and off the end of it on to level ground.
+function TrackBuilder.ferry(self: TrackBuilder, ferry: Ferry): TrackBuilder
+	takeOff(self, ferry.degrees)
+	self:platform(ferry.reach + ferry.length / 2, -ferry.drop, ferry.length, ferry.motion, ferry.look)
+	return self:gap(ferry.reach + ferry.length + ferry.after, -(ferry.drop + ferry.down), ferry.style):straight(30)
+end
+
+-- Rollers, each `height` high and a little lower than the last, that throw a fast
+-- bike from crest to crest.
+function TrackBuilder.waves(self: TrackBuilder, count: number, length: number, height: number): TrackBuilder
+	for _ = 1, count do
+		self:hill(length, height):coins(3, 9, 6):hill(length, -height - 3)
+	end
+	return self
+end
+
+-- The start of every level: a slope to roll off, and a wall behind.
+function TrackBuilder.begin(self: TrackBuilder, sign: string): TrackBuilder
+	return self:hill(22, -16):straight(24):start():straight(16):sign(sign)
+end
+
+-- A checkpoint, a sign, and room to get going again.
+function TrackBuilder.rest(self: TrackBuilder, sign: string, runUp: number): TrackBuilder
+	return self:straight(26):checkpoint():straight(22):sign(sign):straight(runUp)
+end
+
+-- The end of every level: the finish line, and a slope that stops the bike.
+function TrackBuilder.over(self: TrackBuilder): TrackBuilder
+	return self:straight(40):finish():straight(60):hill(26, 18):straight(10)
 end
 
 -- A full loop standing on level ground.
@@ -186,10 +326,11 @@ function TrackBuilder.platform(
 	ahead: number,
 	up: number,
 	length: number,
-	motion: ObstacleMotion.Motion
+	motion: ObstacleMotion.Motion,
+	look: Look?
 ): TrackBuilder
 	addObstacle(self, {
-		look = "platform",
+		look = look or "platform",
 		x = self.x + ahead,
 		y = self.y + up,
 		points = box(-length / 2, length / 2, 0, -1.4),
@@ -259,6 +400,245 @@ function TrackBuilder.bumper(
 		},
 		motion = motion,
 	})
+	return self
+end
+
+-- Things that hurt --------------------------------------------------------------
+
+local HAZARD: CollisionGeometry.SurfaceOptions = { hazard = true }
+
+local function round(radius: number, sides: number): { Point }
+	local points: { Point } = {}
+	for side = 0, sides - 1 do
+		local turn = 2 * math.pi * side / sides -- clockwise from the top
+		table.insert(points, { x = radius * math.sin(turn), y = radius * math.cos(turn) })
+	end
+	return points
+end
+
+-- A padded weight that hangs down to just above the track and swings across it.
+function TrackBuilder.pad(self: TrackBuilder, rope: number, size: number, period: number, phase: number?): TrackBuilder
+	return self:bumper(rope + size / 2 + 1.2, rope, size, { kind = "swing", degrees = 62, period = period, phase = phase })
+end
+
+-- An iron ball on a chain, swinging from a point above the track.
+function TrackBuilder.wreckingBall(self: TrackBuilder, rope: number, size: number, period: number, phase: number?): TrackBuilder
+	self:pad(rope, size, period, phase)
+	local obstacle = self.track.obstacles[#self.track.obstacles]
+	obstacle.look = "wreckingBall"
+	obstacle.surface = HAZARD
+	return self
+end
+
+-- A press that slams down on the track. phase shifts it within its period.
+function TrackBuilder.crusher(self: TrackBuilder, period: number, phase: number?): TrackBuilder
+	addObstacle(self, {
+		look = "crusher",
+		x = self.x,
+		y = self.y + 14,
+		points = box(-4, 4, 26, 0),
+		motion = { kind = "stamp", dy = -13, period = period, phase = phase },
+		surface = HAZARD,
+	})
+	return self
+end
+
+-- A spinning blade. Put it in a gap, or give it somewhere to slide.
+function TrackBuilder.saw(self: TrackBuilder, ahead: number, up: number, radius: number, motion: ObstacleMotion.Motion): TrackBuilder
+	addObstacle(self, {
+		look = "saw",
+		x = self.x + ahead,
+		y = self.y + up,
+		points = round(radius, 12),
+		motion = motion,
+		surface = HAZARD,
+	})
+	return self
+end
+
+-- Falls on this spot from `height` up, `delay` after the rider comes within
+-- `ahead`. A long way ahead, it lands before the rider arrives; close, it lands
+-- just behind one who keeps moving.
+function TrackBuilder.falling(
+	self: TrackBuilder,
+	look: "icicle" | "rock",
+	height: number,
+	ahead: number,
+	delay: number
+): TrackBuilder
+	addObstacle(self, {
+		look = look,
+		x = self.x,
+		y = self.y + height,
+		points = if look == "icicle"
+			then { { x = -1.5, y = 8 }, { x = 1.5, y = 8 }, { x = 0, y = 0 } }
+			else round(2.8, 8),
+		motion = { kind = "drop", ahead = ahead, delay = delay, height = height },
+		surface = HAZARD,
+	})
+	return self
+end
+
+-- A crate of dynamite beside the track. It does no harm until it goes off.
+function TrackBuilder.tnt(self: TrackBuilder, ahead: number, fuse: number): TrackBuilder
+	addObstacle(self, {
+		look = "tnt",
+		x = self.x,
+		y = self.y + 2,
+		points = round(8, 12),
+		motion = { kind = "blast", ahead = ahead, fuse = fuse },
+		surface = HAZARD,
+	})
+	return self
+end
+
+-- Snowballs that roll down across the track, one every `period` seconds.
+function TrackBuilder.snowballs(self: TrackBuilder, period: number, phase: number?): TrackBuilder
+	addObstacle(self, {
+		look = "snowball",
+		x = self.x,
+		y = self.y + 3,
+		points = round(3, 10),
+		motion = { kind = "cross", period = period, phase = phase },
+		surface = HAZARD,
+	})
+	return self
+end
+
+-- A jet that bursts out of a gap, `ahead` from here, to `height` above here.
+function TrackBuilder.geyser(self: TrackBuilder, ahead: number, height: number, period: number, phase: number?): TrackBuilder
+	local REST = 34
+	addObstacle(self, {
+		look = "geyser",
+		x = self.x + ahead,
+		y = self.y - REST,
+		points = box(-2.6, 2.6, 0, -REST - height),
+		motion = { kind = "stamp", dy = REST + height, period = period, phase = phase },
+		surface = HAZARD,
+	})
+	return self
+end
+
+-- Something that comes after the rider for the next `length` studs. `lead` is how
+-- far behind it starts, and also the most that it can ever fall behind.
+function TrackBuilder.chase(
+	self: TrackBuilder,
+	kind: "boulder" | "avalanche" | "lava",
+	length: number,
+	speed: number,
+	lead: number
+): TrackBuilder
+	table.insert(self.track.chases, {
+		kind = kind,
+		from = self.x,
+		to = self.x + length,
+		speed = speed,
+		lead = lead,
+		heights = {} :: { number },
+	})
+	return self
+end
+
+-- Things that move the bike along ------------------------------------------------
+
+-- A strip on level ground that shoots the bike forward.
+function TrackBuilder.booster(self: TrackBuilder, speed: number): TrackBuilder
+	addObstacle(self, {
+		look = "booster",
+		x = self.x + 5,
+		y = self.y,
+		points = { { x = -5.6, y = 0 }, { x = -5, y = 0.25 }, { x = 5, y = 0.25 }, { x = 5.6, y = 0 } },
+		motion = { kind = "still" },
+		surface = { launchX = speed },
+	})
+	self:straight(12)
+	return self
+end
+
+-- A booster on the lip of a ramp. It always fires the bike at the same speed and
+-- angle, so the far side, `drop` lower, is put where the shot comes down.
+function TrackBuilder.shoot(
+	self: TrackBuilder,
+	degrees: number,
+	speed: number,
+	drop: number,
+	slope: number,
+	length: number,
+	style: Style?,
+	fill: Fill?
+): TrackBuilder
+	local STRIP, SHORT = 11, 16 -- the shot lands this far past the edge
+	self:bend(degrees, 70)
+	local cos, sin = math.cos(self.angle), math.sin(self.angle)
+	local points: { Point } = {}
+	for _, point in { { x = -5.6, y = 0 }, { x = -5, y = 0.25 }, { x = 5, y = 0.25 }, { x = 5.6, y = 0 } } do
+		table.insert(points, { x = point.x * cos - point.y * sin, y = point.x * sin + point.y * cos })
+	end
+	addObstacle(self, {
+		look = "booster",
+		x = self.x + cos * STRIP / 2,
+		y = self.y + sin * STRIP / 2,
+		points = points,
+		motion = { kind = "still" },
+		surface = { launchX = speed * cos, launchY = speed * sin },
+	})
+	self:straight(STRIP)
+	local gravity = PhysicsConfig.gravity
+	local seconds = (speed * sin + math.sqrt((speed * sin) ^ 2 + 2 * gravity * drop)) / gravity
+	self:coinJump(math.floor(seconds * 3.4), speed, seconds * 0.8)
+	if fill then
+		fill(self)
+	end
+	self:gap(speed * cos * seconds - SHORT, -drop, style)
+	return if slope == 0 then self:straight(length) else self:straight(5):landing(slope, length)
+end
+
+-- A turning wheel in a gap, to ride over the top of. A negative period turns its
+-- top forward.
+function TrackBuilder.gear(self: TrackBuilder, radius: number, period: number): TrackBuilder
+	-- The wheel stands a little proud of the ground where it meets it.
+	local half = radius * 0.62
+	local rise = radius - math.sqrt(radius * radius - half * half)
+	addObstacle(self, {
+		look = "gear",
+		x = self.x + half,
+		y = self.y + rise - radius,
+		points = round(radius, 36),
+		motion = { kind = "spin", period = period },
+	})
+	return self:gap(half * 2, 0)
+end
+
+-- A train that pulls away as the rider comes up to it, with a ramp at the front
+-- of every roof. ahead and up place the back of it.
+function TrackBuilder.train(self: TrackBuilder, ahead: number, up: number, carriages: number, motion: ObstacleMotion.Run): TrackBuilder
+	local LENGTH, SPACE = 54, 15
+	for index = 1, carriages do
+		local x = self.x + ahead + (index - 1) * (LENGTH + SPACE) + LENGTH / 2
+		local own = table.clone(motion)
+		-- Every carriage must set off at the same moment as the first.
+		own.ahead = motion.ahead + x - (self.x + ahead)
+		addObstacle(self, {
+			look = "carriage",
+			x = x,
+			y = self.y + up,
+			points = {
+				{ x = -LENGTH / 2, y = 0 },
+				{ x = 5, y = 0 },
+				{ x = 13, y = 0.9 },
+				{ x = 20, y = 2.8 },
+				{ x = LENGTH / 2, y = 5.6 },
+				{ x = LENGTH / 2, y = -8 },
+				{ x = -LENGTH / 2, y = -8 },
+			},
+			motion = own,
+		})
+	end
+	return self
+end
+
+function TrackBuilder.prop(self: TrackBuilder, kind: PropKind, length: number?, ahead: number?, up: number?): TrackBuilder
+	table.insert(self.track.props, { kind = kind, x = self.x + (ahead or 0), y = self.y + (up or 0), length = length or 0 })
 	return self
 end
 
@@ -363,7 +743,28 @@ function TrackBuilder.build(self: TrackBuilder): Track
 		end
 	end
 	for _, obstacle in self.track.obstacles do
-		reachDown(obstacle.x, obstacle.y)
+		local motion = obstacle.motion
+		if obstacle.surface and obstacle.surface.hazard then
+			continue
+		elseif motion.kind == "slide" then
+			reachDown(obstacle.x, obstacle.y + math.min(0, motion.dy))
+			reachDown(obstacle.x + motion.dx, obstacle.y + math.min(0, motion.dy))
+		elseif motion.kind == "run" then
+			for along = 0, motion.distance, FALL_CELL do
+				reachDown(obstacle.x + along, obstacle.y)
+			end
+		else
+			reachDown(obstacle.x, obstacle.y)
+		end
+	end
+	for _, chase in self.track.chases do
+		local height = self.track.chains[1].top[1].y
+		for x = chase.from, chase.to + CollisionGeometry.CHASE_SAMPLE, CollisionGeometry.CHASE_SAMPLE do
+			local chain, y = TrackBuilder.surface(self.track, x)
+			-- Over a gap, slope toward the far side
+			height = if chain then y else height + (TrackBuilder.nextHeight(self.track, x) - height) * 0.2
+			table.insert(chase.heights, height)
+		end
 	end
 	return self.track
 end
@@ -382,6 +783,17 @@ function TrackBuilder.surface(track: Track, x: number): (Chain?, number)
 		end
 	end
 	return nil, 0
+end
+
+-- The height of the next piece of track that starts after x.
+function TrackBuilder.nextHeight(track: Track, x: number): number
+	for _, chain in track.chains do
+		if chain.top[1].x >= x then
+			return chain.top[1].y
+		end
+	end
+	local last = track.chains[#track.chains].top
+	return last[#last].y
 end
 
 -- Below this height at x, the bike has fallen. It follows the track, so that a
@@ -409,11 +821,14 @@ end
 function TrackBuilder.createGeometry(track: Track): CollisionGeometry.Geometry
 	local geometry = CollisionGeometry.new()
 	for _, chain in track.chains do
-		CollisionGeometry.addOutline(geometry, TrackBuilder.outline(track, chain), true)
+		CollisionGeometry.addOutline(geometry, TrackBuilder.outline(track, chain), true, chain.surface)
 	end
 
 	for _, loop in track.loops do
 		CollisionGeometry.addLoop(geometry, loop)
+	end
+	for _, chase in track.chases do
+		CollisionGeometry.addChase(geometry, chase)
 	end
 	-- In order, so that an obstacle's number in the physics is its place in the list.
 	for _, obstacle in track.obstacles do

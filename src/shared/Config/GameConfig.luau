@@ -11,6 +11,11 @@ return table.freeze({
 		leadSlow = 8,
 		leadFast = 15,
 		leadMenu = -13,
+		-- With something close behind, look back far enough to see it
+		leadChased = -3,
+		zoomChased = 0.32,
+		dropChased = 9, -- how far to look down at rising lava
+		chasedSpeed = 1.6,
 		height = 4.5,
 		followSpeed = 8, -- how quickly it catches up vertically
 		leadSpeed = 2.5,
@@ -33,6 +38,7 @@ return table.freeze({
 		smallest = 66,
 		largest = 124,
 		screenShare = 0.155, -- of the screen's shorter side
+		goScale = 1.18, -- GO is held the most, so it is bigger
 		gap = 14,
 		sizes = table.freeze({ 0.82, 1, 1.2 }), -- small, medium, large
 		slideMargin = 26, -- how far a thumb may slip off a button and still hold it

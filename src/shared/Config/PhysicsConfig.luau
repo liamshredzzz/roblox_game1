@@ -51,6 +51,7 @@ return table.freeze({
 	helmetCrashSpeed = 9,
 	bodyCrashSpeed = 26,
 	stuckSeconds = 0.55, -- lying on the rider this long counts as a crash
+	strandedSeconds = 2.5, -- so does holding GO this long without moving
 
 	-- Solid parts of the bike and rider, as circles relative to the centre of mass
 	colliders = {

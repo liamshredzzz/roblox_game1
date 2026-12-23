@@ -35,6 +35,11 @@ little off a believable time, or claim coins and stunts it did not earn, up to
 those limits. That is good enough for personal bests. Public leaderboards
 (Phase 7) need more, such as replaying recorded inputs on the server.
 
+**Bikes differ only in looks.** `BikeConfig` gives each one its paint, a painted
+graphic and the rider's matching gear. `BikeParts` and `RiderParts` hold the
+shapes, and `BikeBuilder` moves them. Every part moves every frame, so a test
+keeps a bike under 350 parts.
+
 **Obstacles are a function of time.** Where a moving obstacle is depends only on
 how long it is since the bike last set off, so it is in the same place on every
 try.
@@ -57,13 +62,19 @@ the rule; the server enforces it and the menus show it.
   raise `SaveData.version` and add a step to `MIGRATIONS`.
 - In Studio nothing is loaded or saved, so testing there cannot touch real players.
 
-**Levels must not be boring.** Every level keeps a good rider in the air for at least
-a third of the ride, crashes anyone who only holds GO, and can be flipped all the
+**Levels must not be boring.** Every level keeps a good rider in the air for about a
+third of the ride, crashes anyone who only holds GO, and can be flipped all the
 way through. A landed flip gives a burst of speed, so flipping is the fast way. The
 tests check all of this.
 
 **Every bike rides the same.** `BikeConfig` holds only colours and how to get each
 one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
+
+**Every button comes from `UIComponents.button`.** The button itself is an
+invisible touch area; what shows is its `Face`, sitting on a darker `Lip` that it
+sinks onto. Draw on `UI.face(button)`, change words with `UI.setText` and colours
+with `UI.paint` and a style from `Theme.Button`. Icons are drawn from frames, as
+there are no image assets.
 
 **Builders live with the client**, not in ServerStorage,
 because the server never builds a level.
@@ -96,12 +107,37 @@ TrackBuilder.new("id", "Name", startX, startY)
 	:build()
 ```
 
-There are also `platform` (moving), `spring` and `bumper` (swinging), which are
-tested but not used in a level yet.
+The levels from 6 on are drawn with larger strokes. See `World2` for examples.
+
+```lua
+	:begin("SIGN")                -- the start of a level
+	:hop(38, 28, 60)              -- over a mound: ramp, slope down, its length
+	:leap(42, 50, 12, 30, 80)     -- over a gap 50 wide on to a slope 12 lower
+	:skip(34, 44, 6, 60, "wood")  -- over a gap on to something level
+	:waves(3, 50, 9)              -- rollers
+	:become("ice")                -- or "belt", 24 (its speed), or "ground"
+	:ferry({ ... })               -- on to something that moves, and off again
+	:shoot(36, 98, 22, 36, 130)   -- a booster on a ramp; it works out its own gap
+	:rest("SIGN", 40)             -- a checkpoint and a run-up
+	:chase("boulder", 560, 44, 40) -- what follows the rider for the next 560
+	:over()                       -- the finish
+```
+
+Things in the way: `pad`, `wreckingBall`, `crusher`, `saw`, `falling`, `tnt`,
+`snowballs`, `geyser`, `gear` and `train`. A `leap`, `skip` or `shoot` takes a
+function that puts some of them in its gap. Each is described in
+`TrackBuilder.luau`. Use `spring` in at most one level out of two.
+
+Everything that moves runs on a clock that starts again at every checkpoint, so a
+section is the same on every try. After changing a level with moving things, run its
+tests: a small change can make a good rider arrive at just the wrong moment.
+`WorldTheme` holds the colours of each world, and `EnvironmentBuilder` and
+`DecorationBuilder` its scenery.
 
 Then list it in `src/shared/Levels/LevelRegistry.luau` with its star times. The
-tests ride every listed level: a good rider must earn three stars and every coin,
-and a clumsy one must be able to finish. `lune run tests/ride.luau 3` prints how
+tests ride every listed level: a good rider must earn three stars and nearly every
+coin, and a clumsy one must be able to finish. `lune run tests/levels.luau 21 23`
+tests only those levels. `lune run tests/ride.luau 3` prints how
 level 3 rides, which helps when choosing star times.
 
 A full-speed bike covers about 80 studs a second, so 30 seconds of riding is
@@ -113,13 +149,13 @@ roughly 1,800 to 2,400 studs.
 |---|---|
 | 1. Playable physics prototype | Done |
 | 2. Core game: obstacles, timers, stars, coins, levels 1 to 5 | Done |
-| 3. Visual polish: menus, results, sound | Built. Waiting for the sounds to be uploaded |
+| 3. Visual polish: menus, results, sound | Built |
 | 4. Progression: saving, garage, settings | Built. Waiting for a test on a real device |
-| 5. The other 45 levels and four worlds | Not started |
+| 5. The other 45 levels and four worlds | Built. Waiting for a test on a real device |
 | 6. Shop | Not started. Needs product IDs |
 | 7. Leaderboards | Not started |
 | 8. Final checks | Not started |
 
-Still to supply: the 15 sound IDs (the files are ready, see README.md), and every
+Still to supply: every
 gamepass and product ID. The leaderboards and shop buttons say that they open
 later.

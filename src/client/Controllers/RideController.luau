@@ -311,6 +311,12 @@ local function draw(dt: number)
 	end
 end
 
+-- What is after the rider at the moment, if anything
+local function chaserKind(): string?
+	local index = next(state.chases)
+	return if index then geometry.chases[index].kind else nil
+end
+
 function RideController.update(dt: number)
 	if not ride.paused then
 		input = if ride.demo
@@ -380,10 +386,25 @@ function RideController.update(dt: number)
 		state.vy,
 		state.airTime,
 		pose.y - lastGround,
+		chaserKind(),
 		if ride.paused then 0 else dt
 	)
 	environment.follow(cameraX, cameraY, if ride.paused then 0 else dt)
-	obstacles.update(cameraX, state.time, state.touched)
+	EffectsController.follow(cameraX, cameraY)
+	obstacles.update(cameraX, state.time, state.touched, state.chases)
+end
+
+-- Something fell to bits, or blew up.
+local function burst(look: TrackBuilder.Look, x: number, y: number)
+	if look == "tnt" then
+		EffectsController.explode(x, y)
+		if not ride.demo then
+			CameraController.shake(0.6)
+			SoundController.play("crash", 0.7)
+		end
+	else
+		EffectsController.shatter(x, y)
+	end
 end
 
 -- Clears away the current level and builds another. In a demo the bike rides by
@@ -400,9 +421,10 @@ function RideController.load(level: LevelRegistry.Level, demo: boolean?)
 
 	track = level.track
 	geometry = TrackBuilder.createGeometry(track)
-	environment = EnvironmentBuilder.build(track, folder)
-	scenery = LevelBuilder.build(track, folder)
-	obstacles = ObstacleBuilder.build(track, folder)
+	environment = EnvironmentBuilder.build(track, folder, level.world)
+	scenery = LevelBuilder.build(track, folder, level.world)
+	obstacles = ObstacleBuilder.build(track, folder, level.world, burst)
+	EffectsController.setWorld(level.world)
 	folder.Parent = world
 	RideController.restart()
 end

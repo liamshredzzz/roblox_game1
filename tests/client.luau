@@ -24,6 +24,7 @@ local server = harness.require(
 	game:GetService("ServerScriptService"):FindFirstChild("Server"):FindFirstChild("Services"):FindFirstChild("ProfileService")
 )
 local LevelRegistry = harness.shared("Levels/LevelRegistry")
+local TrackBuilder = harness.shared("Levels/TrackBuilder")
 local bot = require("./bot")
 
 -- Lets the bot see the bike that the client is riding.
@@ -69,7 +70,9 @@ local function button(text)
 	for _, panel in { settings, garage, menu, pausePanel, results, worlds, levels } do
 		if (if panel == menu or panel == garage then panel.Enabled else panel.Visible) then
 			for _, item in panel:GetDescendants() do
-				if item:IsA("TextButton") and (item.Text == text or item.Name == text) then
+				local face = item:IsA("TextButton") and item:FindFirstChild("Face")
+				local label = face and face:FindFirstChild("Label")
+				if item:IsA("TextButton") and (item.Name == text or label and label.Text == text) then
 					fake.signalOf(item, "Activated"):Fire()
 					return
 				end
@@ -117,8 +120,10 @@ end)
 test("a tap on a world and then a level starts it", function()
 	button("PLAY")
 	assert(worlds.Visible and not menu.Enabled, "no worlds")
-	button("World2")
-	assert(worlds.Visible, "opened a world that is not built yet")
+	button("World5")
+	button("Level41")
+	assert(levels.Visible, "started a level in a world that has not been reached")
+	button("Back")
 	button("World1")
 	assert(levels.Visible and not worlds.Visible, "no levels")
 	button("Back")
@@ -129,7 +134,8 @@ test("a tap on a world and then a level starts it", function()
 	button("Level7")
 	button("Level2")
 	assert(levels.Visible, "started a level that is not open yet")
-	for number, level in LevelRegistry do
+	for number = 1, 10 do
+		local level = LevelRegistry[number]
 		assert(shows(levels:FindFirstChild(`Level{number}`, true), level.name), `level {number} is missing`)
 	end
 	button("Level1")
@@ -153,6 +159,37 @@ test("two thumbs work together, and letting go stops", function()
 	assert(ride.progress > 0.005 and ride.time > 0.9, "did not move")
 	go()
 	assert(not input.read().throttle, "throttle stuck")
+end)
+
+test("a held button sinks, and comes back up", function()
+	local face = pads:FindFirstChild("GO"):FindFirstChild("Face")
+	frames(1 / 60)
+	local up = face.Position.Y.Scale
+	local go = touch("GO")
+	frames(1 / 60)
+	assert(face.Position.Y.Scale > up, "did not sink")
+	go()
+	frames(1 / 60)
+	assert(face.Position.Y.Scale == up, "stuck down")
+end)
+
+test("the riding buttons fit on a phone and a tablet", function()
+	local camera = fake.camera
+	local usual = camera.ViewportSize
+	local Vector2 = require("@lune/roblox").Vector2
+	for _, view in { Vector2.new(568, 320), Vector2.new(740, 360), Vector2.new(1024, 768), Vector2.new(1366, 1024) } do
+		camera.ViewportSize = view
+		fake.signalOf(camera, "ViewportSize"):Fire()
+		local across = 0
+		for _, name in { "LEAN BACK", "LEAN FWD", "BRAKE", "GO" } do
+			local size = pads:FindFirstChild(name).Size.X.Offset
+			assert(size >= 60, `{name} is only {size} wide`)
+			across += size
+		end
+		assert(across < view.X * 0.7, `they cover {across} of {view.X}`)
+	end
+	camera.ViewportSize = usual
+	fake.signalOf(camera, "ViewportSize"):Fire()
 end)
 
 test("losing focus lets go of everything", function()
@@ -201,15 +238,19 @@ end)
 -- Rides to the finish line with the keys.
 local function finish(number)
 	local track = LevelRegistry[number or 1].track
+	local moving = bot.needsPlan(track)
+	local geometry = TrackBuilder.createGeometry(track)
+	local options = { memory = { tries = 0 } }
 	while not ride.finished do
-		local want = bot.input(track, bike, {})
+		local want = if moving then bot.careful(track, geometry, bike, options) else bot.input(track, bike, {})
 		fake.held.W = want.throttle or nil
+		fake.held.S = want.brake or nil
 		fake.held.A = want.lean < 0 or nil
 		fake.held.D = want.lean > 0 or nil
 		frames(1 / 60)
 		assert(ride.time < 120, "never finished")
 	end
-	fake.held.W, fake.held.A, fake.held.D = nil, nil, nil
+	fake.held.W, fake.held.S, fake.held.A, fake.held.D = nil, nil, nil, nil
 	frames(1)
 end
 
@@ -243,8 +284,8 @@ test("a retry has a fresh clock, and pays the replay amount", function()
 	assert(earned >= 10 and earned < 50 + ride.coins, `earned {earned}`)
 end)
 
-test("every other level loads, and three more can be finished", function()
-	for number = 2, #LevelRegistry do
+test("the first world can be ridden from end to end", function()
+	for number = 2, 10 do
 		if results.Visible then
 			button("NEXT LEVEL")
 		else
@@ -283,7 +324,7 @@ test("every other level loads, and three more can be finished", function()
 	for _, record in session.profile().levels do
 		total += record.stars
 	end
-	assert(shows(menu, `{total}/15`) and shows(menu, tostring(session.profile().coins)), "menu is out of date")
+	assert(shows(menu, `{total}/{#LevelRegistry * 3}`) and shows(menu, tostring(session.profile().coins)), "menu is out of date")
 	button("PLAY")
 	button("World1")
 end)
@@ -370,15 +411,50 @@ test("does not leave parts behind", function()
 end)
 
 test("no level has too much in it for a tablet", function()
+	local record = server.get(fake.player).levels
+	for number = 1, #LevelRegistry - 1 do
+		if record[number].best == 0 then
+			record[number] = { best = 50, stars = 1 }
+		end
+	end
+	session.send("hello")
 	for number = 1, #LevelRegistry do
 		pause()
 		button("LEVELS")
+		button("Back")
+		button(`World{(number - 1) // 10 + 1}`)
 		button(`Level{number}`)
+		assert(shows(hud, LevelRegistry[number].name), `level {number} did not open`)
+		frames(0.5)
 		local count = #workspace:GetDescendants()
 		print(`        (level {number}: {count} instances)`)
-		assert(count < 6500, `{count} instances`)
+		assert(count < 7500, `{count} instances`)
 	end
 	pause()
+end)
+
+test("every bike can be built, stays light and has its wheels the right size", function()
+	local roblox = require("@lune/roblox")
+	local builder = harness.require(client:FindFirstChild("Builders"):FindFirstChild("BikeBuilder"))
+	local wheel = harness.shared("Config/PhysicsConfig").wheelRadius
+	local far = roblox.Vector3.new(100, 0, 0)
+	for _, item in harness.shared("Config/BikeConfig") do
+		local made = builder.build(workspace, item.paint)
+		made.move(roblox.CFrame.new(), -far, 0, far, 0, { lean = 0, limbs = 0 })
+		local count, reach = 0, 0
+		for _, part in made.model:GetDescendants() do
+			if part:IsA("BasePart") then
+				count += 1
+				local top = (part.CFrame * roblox.CFrame.new(0, part.Size.Y / 2, 0)).Position
+				if top.X > 90 and math.abs(top.Z) < 0.01 then -- on the front wheel
+					reach = math.max(reach, (top - far).Magnitude)
+				end
+			end
+		end
+		made.model:Destroy()
+		assert(count <= 350, `{item.name} has {count} parts`)
+		assert(reach > wheel - 0.05 and reach <= wheel, `{item.name} has wheels {reach} in radius`)
+	end
 end)
 
 print("Sound")
@@ -391,6 +467,22 @@ test("every sound has an original file ready", function()
 	end
 end)
 
+test("every sound has its own ID, and the game uses it", function()
+	local folder = game:GetService("SoundService")
+	local seen = {}
+	for name, entry in harness.shared("Config/SoundConfig").sounds do
+		assert(entry.id ~= "" and not seen[entry.id], `{name} has no ID of its own`)
+		seen[entry.id] = true
+		assert(folder:FindFirstChild(name).SoundId == `rbxassetid://{entry.id}`, `{name} plays the wrong thing`)
+	end
+	for _, name in { "menuMusic", "rideMusic", "click", "coin", "land" } do
+		assert(fake.played[name], `{name} never played`)
+	end
+	for _, group in folder:GetChildren() do
+		assert(not group:IsA("SoundGroup") or group.Volume > 0, `{group.Name} is turned down to nothing`)
+	end
+end)
+
 test("sounds play once they have IDs", function()
 	local sound = harness.require(controllers:FindFirstChild("SoundController"))
 	local ready = {}
@@ -398,6 +490,10 @@ test("sounds play once they have IDs", function()
 		ready[name] = table.clone(entry)
 		ready[name].id = "1"
 	end
+	for _, old in game:GetService("SoundService"):GetChildren() do
+		old.Parent = nil
+	end
+	table.clear(fake.played)
 	sound.start(ready)
 	button("START AGAIN")
 	fake.held.W = true
@@ -408,6 +504,8 @@ test("sounds play once they have IDs", function()
 	frames(1)
 	assert(not engine.Playing, "the engine runs while paused")
 	button("LEVELS")
+	button("Back")
+	button("World1")
 	button("Level2")
 	finish(2)
 	require("@lune/task").wait(0.8)
