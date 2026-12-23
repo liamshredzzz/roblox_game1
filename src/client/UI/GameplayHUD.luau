@@ -39,7 +39,9 @@ local function iconButton(parent: Instance, position: UDim2, anchor: Vector2, ru
 	button.Position = position
 	button.BackgroundColor3 = Theme.UI.navy
 	button.BackgroundTransparency = GLASS
-	button.Activated:Connect(run)
+	button.Activated:Connect(function()
+		run()
+	end)
 	return button
 end
 
@@ -130,7 +132,9 @@ local function buildOverlay(gui: ScreenGui, actions: Actions)
 	local function option(text: string, order: number, primary: boolean, run: () -> ()): TextButton
 		local button = UI.button(list, text, 20, UDim2.fromOffset(300, 56), primary)
 		button.LayoutOrder = order
-		button.Activated:Connect(run)
+		button.Activated:Connect(function()
+			run()
+		end)
 		return button
 	end
 	resume = option("RESUME", 1, true, actions.resume)

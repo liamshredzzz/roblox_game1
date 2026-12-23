@@ -106,10 +106,14 @@ function MotorcycleSimulation.spawn(geometry: Geometry, x: number, groundY: numb
 	}
 end
 
+local function report(state: State, event: Event)
+	table.insert(state.events, event)
+end
+
 local function crash(state: State, reason: CrashReason, speed: number)
 	if not state.crashed then
 		state.crashed = true
-		table.insert(state.events, { kind = "crash", reason = reason, speed = speed })
+		report(state, { kind = "crash", reason = reason, speed = speed })
 	end
 end
 
@@ -322,7 +326,7 @@ local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 	end
 
 	if state.airTime > 0.12 then
-		table.insert(state.events, { kind = "land", speed = fallSpeed })
+		report(state, { kind = "land", speed = fallSpeed })
 	end
 	state.airTime = 0
 	state.groundTime += STEP
@@ -335,9 +339,9 @@ local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 		if not state.crashed and state.rear.grounded then
 			local turns = math.floor((math.abs(state.jumpTurn) + config.flipTolerance) / (2 * math.pi))
 			if turns > 0 then
-				table.insert(state.events, { kind = "flip", turns = turns, backward = state.jumpTurn > 0 })
+				report(state, { kind = "flip", turns = turns, backward = state.jumpTurn > 0 })
 			elseif state.jumpTime > config.bigAirSeconds then
-				table.insert(state.events, { kind = "bigAir", seconds = state.jumpTime })
+				report(state, { kind = "bigAir", seconds = state.jumpTime })
 			end
 		end
 		state.jumpTime = 0
