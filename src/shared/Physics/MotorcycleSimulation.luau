@@ -255,6 +255,8 @@ local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear:
 			if isRear and rolling < config.maxSpeed then
 				local effort = 1 - math.max(0, rolling / config.maxSpeed) ^ 4
 				drive = config.acceleration * effort * STEP
+			elseif isRear then
+				drive = -config.overspeedDrag * STEP
 			end
 		else
 			local resistance = config.rollingResistance * STEP
@@ -362,6 +364,16 @@ local function stepLean(state: State, lean: number, airborne: boolean)
 	end
 end
 
+-- A landed flip is worth speed, so tricks are the fast way through a level.
+local function boost(state: State, turns: number)
+	local speed = math.sqrt(state.vx ^ 2 + state.vy ^ 2)
+	if speed > 1 and speed < config.boostedSpeed then
+		local faster = math.min(config.boostedSpeed, speed + config.flipBoost * turns) / speed
+		state.vx *= faster
+		state.vy *= faster
+	end
+end
+
 local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 	if not grounded then
 		state.airTime += STEP
@@ -395,6 +407,7 @@ local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 			local turns = math.floor((math.abs(state.jumpTurn) + config.flipTolerance) / (2 * math.pi))
 			if turns > 0 then
 				report(state, { kind = "flip", turns = turns, backward = state.jumpTurn > 0 })
+				boost(state, turns)
 			elseif state.jumpTime > config.bigAirSeconds then
 				report(state, { kind = "bigAir", seconds = state.jumpTime })
 			end

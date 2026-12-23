@@ -71,6 +71,7 @@ local bike: BikeBuilder.Bike
 local painted: BikeConfig.Paint? = nil
 local autoRestart = true
 local state: MotorcycleSimulation.State
+local lastGround = 0
 local stepper: FixedStepper.Stepper
 local reached = 0 -- the last checkpoint passed
 local sinceCrash = 0
@@ -91,6 +92,7 @@ local function spawnAt(marker: TrackBuilder.Marker)
 	lean = 0
 	lastAirTime = 0
 	niceLandingIn = 0
+	lastGround = marker.y
 	CameraController.snap(state.y)
 end
 
@@ -201,7 +203,7 @@ local function handleEvents()
 			if event.turns > 2 then
 				name = `{event.turns}X FLIP!`
 			end
-			say(name)
+			say(name .. " +SPEED")
 			EffectsController.celebrate(state.x, state.y + 3)
 		elseif event.kind == "bigAir" then
 			stunts.bigAir += 1
@@ -366,8 +368,20 @@ function RideController.update(dt: number)
 		dt
 	)
 	local pose = FixedStepper.pose(stepper)
-	local cameraX, cameraY =
-		CameraController.update(pose.x, pose.y, state.vx, state.vy, state.airTime, if ride.paused then 0 else dt)
+	-- Over a gap, measure from the last ground there was.
+	local below, groundY = TrackBuilder.surface(track, pose.x)
+	if below then
+		lastGround = groundY
+	end
+	local cameraX, cameraY = CameraController.update(
+		pose.x,
+		pose.y,
+		state.vx,
+		state.vy,
+		state.airTime,
+		pose.y - lastGround,
+		if ride.paused then 0 else dt
+	)
 	environment.follow(cameraX, cameraY, if ride.paused then 0 else dt)
 	obstacles.update(cameraX, state.time, state.touched)
 end

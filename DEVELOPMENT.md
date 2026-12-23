@@ -57,6 +57,11 @@ the rule; the server enforces it and the menus show it.
   raise `SaveData.version` and add a step to `MIGRATIONS`.
 - In Studio nothing is loaded or saved, so testing there cannot touch real players.
 
+**Levels must not be boring.** Every level keeps a good rider in the air for at least
+a third of the ride, crashes anyone who only holds GO, and can be flipped all the
+way through. A landed flip gives a burst of speed, so flipping is the fast way. The
+tests check all of this.
+
 **Every bike rides the same.** `BikeConfig` holds only colours and how to get each
 one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
 
@@ -80,6 +85,8 @@ TrackBuilder.new("id", "Name", startX, startY)
 	:checkpoint()          -- leave room to speed up after it
 	:loop(11)              -- on level ground, with a run-up of about 70 studs/s
 	:coins(5, 7)           -- 5 coins, 7 apart, above whatever comes next
+	:kicker(45)            -- curves up into a big jump; follow it with a gap or
+	:landing(28, 80)       -- a downhill to come down on, then level again
 	:coinJump(4, 68, 0.6)  -- 4 coins along a jump that leaves here at 68 studs/s
 	:ramp(16, 4)           -- a wooden kicker standing on the ground
 	:bridge(10, 5, 0.4)    -- 10 planks, 5 long, that drop 0.4s after being touched

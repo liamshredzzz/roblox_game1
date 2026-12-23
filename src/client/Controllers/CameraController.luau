@@ -15,6 +15,7 @@ local CameraController = {}
 local lead = config.leadSlow
 local height = 0
 local zoom = 0
+local high = 0
 local menu = false
 local shaking = 0
 local clock = 0
@@ -57,9 +58,19 @@ function CameraController.snap(y: number)
 	shaking = 0
 	height = y + config.height
 	zoom = 0
+	high = 0
 end
 
-function CameraController.update(x: number, y: number, vx: number, vy: number, airTime: number, dt: number): (number, number)
+-- above is how far the bike is over the track.
+function CameraController.update(
+	x: number,
+	y: number,
+	vx: number,
+	vy: number,
+	airTime: number,
+	above: number,
+	dt: number
+): (number, number)
 	local camera = Workspace.CurrentCamera
 	local pace = math.clamp(math.abs(vx) / PhysicsConfig.maxSpeed, 0, 1)
 
@@ -73,8 +84,10 @@ function CameraController.update(x: number, y: number, vx: number, vy: number, a
 
 	-- Aim where the bike is about to be, which cancels most of the lag of a long
 	-- fall. Never let it leave the middle of the screen.
-	height = approach(height, y + config.height + vy * 0.1, config.followSpeed, dt)
-	height = math.clamp(height, y - 9, y + 13)
+	local extra = math.min(math.max(0, above - config.highStart), config.highZoomMost / config.highZoom)
+	high = approach(high, extra, config.zoomSpeed * 2, dt)
+	height = approach(height, y + config.height + vy * 0.1 - high * config.highDrop, config.followSpeed, dt)
+	height = math.clamp(height, y - 9 - high * config.highDrop, y + 13)
 
 	local jump = math.clamp((airTime - 0.35) / 0.8, 0, 1)
 	zoom = approach(zoom, math.max(pace * 0.6, jump), config.zoomSpeed, dt)
@@ -87,7 +100,7 @@ function CameraController.update(x: number, y: number, vx: number, vy: number, a
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = config.fieldOfView
 	-- With no rotation a camera looks along -Z, which is straight at the track.
-	camera.CFrame = CFrame.new(cameraX + shakeX, height + shakeY, baseDistance(camera) * (1 + config.zoomOut * zoom))
+	camera.CFrame = CFrame.new(cameraX + shakeX, height + shakeY, baseDistance(camera) * (1 + config.zoomOut * zoom + config.highZoom * high))
 	return cameraX, height
 end
 

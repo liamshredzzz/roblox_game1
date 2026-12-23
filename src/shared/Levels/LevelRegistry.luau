@@ -29,10 +29,10 @@ local function add(track: TrackBuilder.Track, world: number, difficulty: number,
 	})
 end
 
-add(require(World1.Level01), 1, 1, 28, 42)
-add(require(World1.Level02), 1, 1, 39, 58)
-add(require(World1.Level03), 1, 2, 33, 52)
-add(require(World1.Level04), 1, 2, 37, 60)
-add(require(World1.Level05), 1, 3, 32, 52)
+add(require(World1.Level01), 1, 1, 31, 46)
+add(require(World1.Level02), 1, 1, 34, 50)
+add(require(World1.Level03), 1, 2, 38, 56)
+add(require(World1.Level04), 1, 2, 40, 60)
+add(require(World1.Level05), 1, 3, 43, 62)
 
 return table.freeze(levels)

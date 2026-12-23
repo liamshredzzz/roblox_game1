@@ -16,15 +16,18 @@ for _, level in levels do
 	for _, problem in harness.shared("Levels/LevelValidator").check(track) do
 		print("   problem:", problem)
 	end
-	for _, style in { "expert", "beginner", "throttle" } do
+	for _, style in { "expert", "stunts", "beginner", "throttle" } do
 		local jumps = {}
 		local result = rider.ride(track, style, 1, nil, nil, { jumps = jumps })
-		print(string.format("   %-9s %s %.1fs, %d crashes, %d flips, %d of %d coins", style, if result.finished then "finished" else "GAVE UP", result.time, #result.crashes, result.flips, result.coins, #track.coins))
-		for _, crash in result.crashes do
-			print("      " .. crash)
+		print(string.format("   %-9s %s %.1fs (%d%% in the air), %d crashes, %d flips, %d of %d coins", style, if result.finished then "finished" else "GAVE UP", result.time, math.round(100 * result.air / result.time), #result.crashes, result.flips, result.coins, #track.coins))
+		for index, crash in result.crashes do
+			if index <= 6 then
+				print("      " .. crash)
+			end
 		end
-		if only and style == "expert" then
-			for _, jump in jumps do
+		if only and (style == "expert" or style == "stunts") then
+			for index = 1, math.min(#jumps, 24) do
+				local jump = jumps[index]
 				print("      jump at " .. jump)
 			end
 		end

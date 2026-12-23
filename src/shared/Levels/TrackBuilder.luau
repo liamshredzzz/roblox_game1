@@ -127,6 +127,16 @@ function TrackBuilder.bend(self: TrackBuilder, degrees: number, radius: number):
 	return self
 end
 
+-- Curves up into a ramp and leaves a short lip to take off from.
+function TrackBuilder.kicker(self: TrackBuilder, degrees: number, radius: number?): TrackBuilder
+	return self:bend(degrees, radius or 70):straight(5)
+end
+
+-- A downhill to come down on, which then levels out.
+function TrackBuilder.landing(self: TrackBuilder, degrees: number, length: number): TrackBuilder
+	return self:bend(-degrees, 46):straight(length):bend(0, 64)
+end
+
 -- A smooth rise or fall that starts and ends level.
 function TrackBuilder.hill(self: TrackBuilder, length: number, rise: number): TrackBuilder
 	local startX, startY = self.x, self.y
@@ -286,7 +296,7 @@ function TrackBuilder.coinJump(
 ): TrackBuilder
 	local angle = if degrees then math.rad(degrees) else self.angle
 	local across = speed * math.cos(angle)
-	local up = speed * math.sin(angle) * 1.2 -- the suspension adds a kick
+	local up = speed * math.sin(angle)
 	for index = 1, count do
 		local t = seconds * (index - 0.5) / count + 0.12
 		table.insert(self.track.coins, {
@@ -339,8 +349,17 @@ function TrackBuilder.build(self: TrackBuilder): Track
 		end
 	end
 	for _, chain in self.track.chains do
-		for _, point in chain.top do
+		for index, point in chain.top do
 			reachDown(point.x, point.y)
+			-- A long straight has no points of its own along the way
+			local last = chain.top[index - 1]
+			if last then
+				local pieces = math.ceil((point.x - last.x) / FALL_CELL)
+				for piece = 1, pieces - 1 do
+					local t = piece / pieces
+					reachDown(last.x + (point.x - last.x) * t, last.y + (point.y - last.y) * t)
+				end
+			end
 		end
 	end
 	for _, obstacle in self.track.obstacles do

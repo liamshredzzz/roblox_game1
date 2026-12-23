@@ -1,6 +1,7 @@
 -- Rides a whole level the way the game runs it, checkpoints and restarts
--- included, in one of three styles:
+-- included, in one of four styles:
 --   expert    full throttle, corrects the bike at once
+--   stunts    as expert, but flips in every jump that is long enough
 --   beginner  slower, reacts late and sometimes leans the wrong way
 --   throttle  holds GO and nothing else
 local bot = require("./bot")
@@ -15,7 +16,7 @@ function rider.ride(track, style, seed, from, limit, options)
 	local geometry = TrackBuilder.createGeometry(track)
 	local point = from or track.start
 	local state = Sim.spawn(geometry, point.x, point.y)
-	local result = { finished = false, time = 0, crashes = {}, flips = 0, coins = 0 }
+	local result = { finished = false, time = 0, crashes = {}, flips = 0, coins = 0, air = 0 }
 	local passed = 0
 	local queue = {}
 	local random = seed
@@ -30,6 +31,8 @@ function rider.ride(track, style, seed, from, limit, options)
 		local input
 		if style == "throttle" then
 			input = { throttle = true, brake = false, lean = 0 }
+		elseif style == "stunts" then
+			input = bot.input(track, state, { flips = 2 })
 		elseif style == "expert" then
 			input = bot.input(track, state, {})
 		else
@@ -47,6 +50,9 @@ function rider.ride(track, style, seed, from, limit, options)
 		end
 		Sim.tick(state, geometry, input)
 		result.time += 1 / 60
+		if state.airTime > 0.1 then
+			result.air += 1 / 60
+		end
 
 		if options and options.jumps then
 			if state.airTime > 0 and not result.takeoff then
