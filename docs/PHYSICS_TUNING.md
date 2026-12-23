@@ -1,0 +1,30 @@
+# Tuning the ride
+
+Everything is in `src/shared/Config/PhysicsConfig.luau`. Change one number at a
+time, by 10 to 20 percent, and run `scripts/test.sh` afterwards: it notices if
+the track can no longer be finished.
+
+| If the bike feels... | Change |
+|---|---|
+| Slow to get going | `acceleration` up |
+| Too fast to react to | `maxSpeed` down |
+| Floaty in the air | `gravity` up. Jumps get shorter, so check the gaps |
+| Slow to flip | `airSpinSpeed` or `airSpinAcceleration` up |
+| Twitchy in the air | `airSpinAcceleration` down |
+| Hard to stop spinning | `airSpinDamping` up |
+| Reluctant to wheelie | `groundLeanTorque` up |
+| Too easy to loop over backwards | `groundLeanTorque` or `groundLeanSpeed` down |
+| Bouncy on landing | `reboundDamping` up |
+| Stiff over bumps | `springStiffness` down |
+| Slowed by curves and ramps | `compressionDamping` down |
+| Weak on hills | `hillAssist` up |
+| Unfair about crashes | `helmetCrashSpeed` up |
+
+Two limits:
+
+- `suspensionTravel` must stay well below `wheelRadius`, or fast wheels could
+  sink through thin platforms.
+- Every bike in the finished game uses these same numbers, so no bike can be
+  faster than another.
+
+Camera distance, look-ahead and button size are in `GameConfig.luau`.

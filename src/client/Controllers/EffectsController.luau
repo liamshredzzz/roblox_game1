@@ -1,0 +1,120 @@
+--!strict
+-- Dust, crash puffs and the words that float up after a stunt. One emitter of
+-- each kind is made at the start and moved to wherever it is needed.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local PartKit = require(script.Parent.Parent.Builders.PartKit)
+local Theme = require(ReplicatedStorage.Shared.Config.Theme)
+
+local WORDS_SECONDS = 0.8
+local DUST_INTERVAL = 0.05
+
+local palette = Theme.World.SunshineShores
+
+local EffectsController = {}
+
+type Source = { part: Part, emitter: ParticleEmitter }
+
+local holder: Folder
+local dust: Source
+local puff: Source
+local sparkle: Source
+local sinceDust = 0
+
+local function createSource(name: string, color: Color3, size: number, speed: NumberRange, lifetime: NumberRange, texture: string): Source
+	local part = PartKit.block(holder, Vector3.new(0.2, 0.2, 0.2), CFrame.identity, color, { name = name, transparency = 1, shadow = false })
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Enabled = false
+	emitter.Texture = texture
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 0
+	emitter.LightInfluence = 0
+	emitter.Lifetime = lifetime
+	emitter.Speed = speed
+	emitter.SpreadAngle = Vector2.new(50, 50)
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.Drag = 2
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size * 0.5),
+		NumberSequenceKeypoint.new(1, size),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.35),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Parent = part
+	return { part = part, emitter = emitter }
+end
+
+local function emit(source: Source, x: number, y: number, amount: number)
+	source.part.CFrame = CFrame.new(x, y, 1)
+	source.emitter:Emit(amount)
+end
+
+function EffectsController.start(parent: Instance)
+	holder = Instance.new("Folder")
+	holder.Name = "Effects"
+	holder.Parent = parent
+	local smoke = "rbxasset://textures/particles/smoke_main.dds"
+	local star = "rbxasset://textures/particles/sparkles_main.dds"
+	dust = createSource("Dust", palette.sand, 1.8, NumberRange.new(2, 5), NumberRange.new(0.3, 0.55), smoke)
+	puff = createSource("Puff", palette.cloud, 5, NumberRange.new(8, 16), NumberRange.new(0.4, 0.7), smoke)
+	sparkle = createSource("Sparkle", Theme.UI.yellow, 1, NumberRange.new(14, 26), NumberRange.new(0.4, 0.8), star)
+end
+
+-- Called every frame while the back wheel is digging in.
+function EffectsController.ride(x: number, y: number, dt: number)
+	sinceDust += dt
+	if sinceDust >= DUST_INTERVAL then
+		sinceDust = 0
+		emit(dust, x, y, 1)
+	end
+end
+
+function EffectsController.land(x: number, y: number, speed: number)
+	emit(dust, x, y, math.clamp(math.floor(speed / 8), 2, 8))
+end
+
+function EffectsController.crash(x: number, y: number)
+	emit(puff, x, y, 8)
+	emit(sparkle, x, y, 12)
+end
+
+function EffectsController.celebrate(x: number, y: number)
+	emit(sparkle, x, y, 16)
+end
+
+function EffectsController.words(text: string, x: number, y: number, color: Color3?)
+	local anchor = PartKit.block(holder, Vector3.new(0.2, 0.2, 0.2), CFrame.new(x, y, 3), palette.cloud, { transparency = 1, shadow = false })
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromScale(22, 3.4) -- scale here is measured in studs
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Theme.Font.heavy
+	label.Text = text
+	label.TextScaled = true
+	label.TextColor3 = color or Theme.UI.yellow
+	label.Parent = gui
+	local outline = Instance.new("UIStroke")
+	outline.Color = Theme.UI.outline
+	outline.Thickness = 3
+	outline.Parent = label
+	gui.Parent = anchor
+
+	local rise = TweenInfo.new(WORDS_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local fade = TweenInfo.new(WORDS_SECONDS * 0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, WORDS_SECONDS * 0.6)
+	TweenService:Create(gui, rise, { StudsOffset = Vector3.new(0, 5, 0) }):Play()
+	TweenService:Create(label, fade, { TextTransparency = 1 }):Play()
+	TweenService:Create(outline, fade, { Transparency = 1 }):Play()
+	task.delay(WORDS_SECONDS + 0.05, function()
+		anchor:Destroy()
+	end)
+end
+
+return EffectsController

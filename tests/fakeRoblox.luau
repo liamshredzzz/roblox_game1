@@ -1,0 +1,135 @@
+-- Stands in for the parts of Roblox that Lune does not have: events, players,
+-- input and the frame loop. Property and enum names are still checked by Lune
+-- against Roblox's own list, so a misspelt one fails here.
+local roblox = require("@lune/roblox")
+local task = require("@lune/task")
+local harness = require("./harness")
+
+local fake = { frames = {}, held = {}, touches = {} }
+
+local function newSignal()
+	local signal = { handlers = {} }
+	function signal:Connect(handler)
+		table.insert(self.handlers, handler)
+		return { Disconnect = function() end }
+	end
+	function signal:Fire(...)
+		for _, handler in self.handlers do
+			handler(...)
+		end
+	end
+	return signal
+end
+
+local signals = {}
+local function signalOf(instance, name)
+	local key = instance
+	for other in signals do
+		if other == instance then
+			key = other
+		end
+	end
+	signals[key] = signals[key] or {}
+	signals[key][name] = signals[key][name] or newSignal()
+	return signals[key][name]
+end
+fake.signalOf = signalOf
+
+for class, names in {
+	UserInputService = { "InputBegan", "InputChanged", "InputEnded", "WindowFocusReleased" },
+	GuiService = { "MenuOpened" },
+	GuiObject = { "InputBegan", "MouseEnter", "MouseLeave" },
+	GuiButton = { "Activated", "MouseButton1Down", "MouseButton1Up" },
+} do
+	for _, name in names do
+		roblox.implementProperty(class, name, function(instance)
+			return signalOf(instance, name)
+		end)
+	end
+end
+
+local function method(class, name, run)
+	roblox.implementMethod(class, name, run)
+end
+
+local game = harness.game
+local camera = roblox.Instance.new("Camera")
+camera.Parent = game:GetService("Workspace")
+local player = roblox.Instance.new("Player")
+player.Parent = game:GetService("Players")
+local playerGui = roblox.Instance.new("PlayerGui")
+playerGui.Parent = player
+fake.playerGui = playerGui
+
+game:GetService("Players").LocalPlayer = player
+game:GetService("Workspace").CurrentCamera = camera
+camera.ViewportSize = roblox.Vector2.new(1180, 820)
+local userInput = game:GetService("UserInputService")
+userInput.TouchEnabled = true
+fake.camera = camera
+method("DataModel", "IsLoaded", function()
+	return true
+end)
+method("Instance", "WaitForChild", function(self, name)
+	return self:FindFirstChild(name) or error(`{self.Name} has no {name}`)
+end)
+method("Instance", "GetPropertyChangedSignal", function(self, name)
+	return signalOf(self, name)
+end)
+method("StarterGui", "SetCoreGuiEnabled", function() end)
+method("UserInputService", "GetFocusedTextBox", function()
+	return nil
+end)
+method("UserInputService", "IsKeyDown", function(_, key)
+	return fake.held[key.Name] == true
+end)
+method("UserInputService", "IsGamepadButtonDown", function()
+	return false
+end)
+method("RunService", "BindToRenderStep", function(_, _, _, run)
+	table.insert(fake.frames, run)
+end)
+method("Workspace", "BulkMoveTo", function(_, parts, cframes)
+	assert(#parts == #cframes, "parts and positions do not match")
+	for index, part in parts do
+		part.CFrame = cframes[index]
+	end
+end)
+method("ParticleEmitter", "Emit", function() end)
+-- Tweens finish at once.
+method("TweenService", "Create", function(_, instance, _, goal)
+	return {
+		Play = function()
+			for name, value in goal do
+				instance[name] = value
+			end
+		end,
+	}
+end)
+
+local function generator(seed)
+	local state = seed
+	local random = {}
+	function random:NextNumber(low, high)
+		state = (state * 1103515245 + 12345) % 2147483648
+		return (low or 0) + ((high or 1) - (low or 0)) * state / 2147483648
+	end
+	function random:NextInteger(low, high)
+		return math.min(high, math.floor(self:NextNumber(low, high + 1)))
+	end
+	return random
+end
+
+harness.globals = {
+	Random = { new = generator },
+	TweenInfo = { new = function() return {} end },
+	task = task,
+}
+
+function fake.frame(dt)
+	for _, run in fake.frames do
+		run(dt)
+	end
+end
+
+return fake
