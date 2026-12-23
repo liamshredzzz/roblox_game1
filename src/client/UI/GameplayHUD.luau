@@ -21,6 +21,7 @@ export type Actions = {
 	retry: () -> (),
 	restart: () -> (),
 	levels: () -> (),
+	settings: () -> (),
 }
 
 local GameplayHUD = {}
@@ -36,6 +37,8 @@ local coins: TextLabel
 local overlay: Frame
 local detail: TextLabel
 local level: LevelRegistry.Level
+local hints = true
+local startHint = ""
 
 local function iconButton(parent: Instance, position: UDim2, anchor: Vector2, run: () -> ()): TextButton
 	local button = UI.button(parent, "", 1, UDim2.fromOffset(BUTTON, BUTTON), false)
@@ -109,7 +112,7 @@ end
 
 local function buildPause(gui: ScreenGui, actions: Actions)
 	overlay = UI.overlay(gui, "Pause")
-	local card = UI.card(overlay, 360, 356)
+	local card = UI.card(overlay, 420, 300)
 
 	local title = UI.label(card, "PAUSED", 32, UDim2.new(1, 0, 0, 40), UDim2.fromOffset(0, 12))
 	title.Font = Theme.Font.heavy
@@ -122,16 +125,19 @@ local function buildPause(gui: ScreenGui, actions: Actions)
 			{ text = "LAST CHECKPOINT", run = actions.retry },
 			{ text = "START AGAIN", run = actions.restart },
 			{ text = "LEVELS", run = actions.levels },
+			{ text = "SETTINGS", run = actions.settings },
 		}
 	do
-		local button = UI.button(card, option.text, 18, UDim2.fromOffset(300, 50), index == 1)
-		button.Position = UDim2.fromOffset(30, 80 + (index - 1) * 62)
+		-- RESUME across the top, and the rest two by two
+		local first = index == 1
+		local button = UI.button(card, option.text, if first then 22 else 15, UDim2.fromOffset(if first then 372 else 180, 54), first)
+		button.Position = UDim2.fromOffset(if first or index % 2 == 0 then 24 else 216, 82 + index // 2 * 64)
 		button.Activated:Connect(function()
 			option.run()
 		end)
 	end
 
-	UI.label(card, `Phase 3 test, version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
+	UI.label(card, `Phase 4 test, version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
 end
 
 function GameplayHUD.setLevel(newLevel: LevelRegistry.Level)
@@ -139,16 +145,21 @@ function GameplayHUD.setLevel(newLevel: LevelRegistry.Level)
 	levelName.Text = `{level.number}. {level.name}`
 end
 
-function GameplayHUD.update(time: number, amount: number, started: boolean, collected: number)
+function GameplayHUD.update(time: number, amount: number, started: boolean, collected: number, waiting: boolean)
 	clock.Text = FormatTime(time)
 	progress.Size = UDim2.fromScale(amount, 1)
-	hint.Visible = not started
+	hint.Visible = waiting or (hints and not started)
+	hint.Text = if waiting then "Tap the round arrow to ride again" else startHint
 	coins.Text = tostring(collected)
 
 	-- The best rating still within reach, and how long it lasts
 	local rating = StarRating(level.threeStars, level.twoStars, time)
 	stars.set(rating)
 	target.Text = if rating == 3 then `{level.threeStars}s` elseif rating == 2 then `{level.twoStars}s` else "finish!"
+end
+
+function GameplayHUD.setHints(on: boolean)
+	hints = on
 end
 
 function GameplayHUD.setVisible(visible: boolean)
@@ -164,7 +175,7 @@ function GameplayHUD.start(parent: Instance, actions: Actions)
 	-- Below the Roblox bar at the top, and clear of notches
 	hud = UI.screen("HUD", 2, Enum.ScreenInsets.CoreUISafeInsets, parent)
 	buildHud(hud, actions)
-	hint.Text = if UserInputService.TouchEnabled
+	startHint = if UserInputService.TouchEnabled
 		then "Hold GO to ride. Lean in the air to flip!"
 		else "W to go, S to brake, A and D to lean. R to retry, P to pause."
 

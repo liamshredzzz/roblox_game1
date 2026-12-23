@@ -16,7 +16,6 @@ return table.freeze({
 		leadSpeed = 2.5,
 		zoomOut = 0.16, -- extra distance at top speed or in a big jump
 		zoomSpeed = 1.8,
-		shake = true,
 		shakeSize = 0.7, -- studs, at the first moment of a crash
 		shakeFade = 3,
 	}),
@@ -30,6 +29,7 @@ return table.freeze({
 		largest = 124,
 		screenShare = 0.155, -- of the screen's shorter side
 		gap = 14,
+		sizes = table.freeze({ 0.82, 1, 1.2 }), -- small, medium, large
 		slideMargin = 26, -- how far a thumb may slip off a button and still hold it
 	}),
 })

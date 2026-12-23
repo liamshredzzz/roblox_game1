@@ -20,6 +20,9 @@ local controllers = client:FindFirstChild("Controllers")
 local ride = harness.require(controllers:FindFirstChild("RideController")).ride
 local input = harness.require(controllers:FindFirstChild("InputController"))
 local session = harness.require(controllers:FindFirstChild("SessionController"))
+local server = harness.require(
+	game:GetService("ServerScriptService"):FindFirstChild("Server"):FindFirstChild("Services"):FindFirstChild("ProfileService")
+)
 local LevelRegistry = harness.shared("Levels/LevelRegistry")
 local hud = fake.playerGui:FindFirstChild("HUD")
 local pads = fake.playerGui:FindFirstChild("TouchControls")
@@ -31,6 +34,8 @@ local results = sheet("Results", "Results")
 local levels = sheet("Levels", "Levels")
 local worlds = sheet("Levels", "Worlds")
 local menu = fake.playerGui:FindFirstChild("MainMenu")
+local garage = fake.playerGui:FindFirstChild("Garage")
+local settings = sheet("Settings", "Settings")
 
 local function frames(seconds, fps)
 	for _ = 1, seconds * (fps or 60) do
@@ -52,8 +57,8 @@ end
 
 -- Taps a button on whichever panel is open.
 local function button(text)
-	for _, panel in { menu, pausePanel, results, worlds, levels } do
-		if (if panel == menu then panel.Enabled else panel.Visible) then
+	for _, panel in { settings, garage, menu, pausePanel, results, worlds, levels } do
+		if (if panel == menu or panel == garage then panel.Enabled else panel.Visible) then
 			for _, item in panel:GetDescendants() do
 				if item:IsA("TextButton") and (item.Text == text or item.Name == text) then
 					fake.signalOf(item, "Activated"):Fire()
@@ -83,7 +88,7 @@ test("opens on the main menu, with the bike riding behind it", function()
 	frames(4)
 	assert(ride.demo and ride.progress > 0.05, "nothing is riding")
 	assert(session.profile().coins == 0, "the demo earned coins")
-	button("GARAGE")
+	button("LEADERBOARDS")
 	assert(shows(menu, "later update"), "no notice")
 end)
 
@@ -113,7 +118,8 @@ test("a tap on a world and then a level starts it", function()
 	button("PLAY")
 	button("World1")
 	button("Level7")
-	assert(levels.Visible, "started a level that is not built yet")
+	button("Level2")
+	assert(levels.Visible, "started a level that is not open yet")
 	for number, level in LevelRegistry do
 		assert(shows(levels:FindFirstChild(`Level{number}`, true), level.name), `level {number} is missing`)
 	end
@@ -240,12 +246,22 @@ test("every other level loads, and three more can be finished", function()
 			finish()
 			assert(session.profile().levels[number].stars >= 1, `level {number} was not accepted`)
 		else
+			-- Next level must stay shut until it is.
 			fake.held.W = true
 			frames(3)
 			fake.held.W = nil
+			pause()
+			button("LEVELS")
+			button("Level5")
+			assert(levels.Visible, "level 5 is open too soon")
+			assert(shows(levels, "Finish level 4"), "does not say how to open level 5")
+			server.get(fake.player).levels[4] = { best = 50, stars = 2 }
+			session.send("hello")
+			button("Level5")
+			frames(0.1)
+			pause()
 		end
 	end
-	assert(session.profile().levels[4].best == 0, "level 4 counted without being finished")
 	button("LEVELS")
 	assert(levels.Visible and ride.demo, "no levels")
 	button("Back")
@@ -257,6 +273,67 @@ test("every other level loads, and three more can be finished", function()
 	assert(shows(menu, `{total}/15`) and shows(menu, tostring(session.profile().coins)), "menu is out of date")
 	button("PLAY")
 	button("World1")
+end)
+
+test("a bike can be bought and ridden, and settings changed", function()
+	button("Back")
+	button("Back")
+	local before = session.profile().coins
+	button("GARAGE")
+	assert(garage.Enabled and workspace.World:FindFirstChild("Garage"), "no garage")
+	frames(1)
+	button("Next")
+	assert(shows(garage, "BLUEBOLT") and before >= 250, `only {before} coins`)
+	button("Action")
+	assert(session.profile().bike == "bluebolt" and session.profile().coins == before - 250, "not bought")
+	assert(shows(garage, "You are riding this one"))
+	button("Bike12")
+	assert(shows(garage, "Coming with VIP"))
+	button("Action")
+	assert(session.profile().bike == "bluebolt", "rode a locked bike")
+	button("Back")
+	assert(menu.Enabled and not workspace.World:FindFirstChild("Garage"), "left the garage behind")
+
+	button("SETTINGS")
+	fake.signalOf(settings:FindFirstChild("Camera shake", true):FindFirstChild("Switch"), "Activated"):Fire()
+	button("Size")
+	button("DONE")
+	assert(not settings.Visible and menu.Enabled)
+	assert(session.profile().settings.shake == false and session.profile().settings.controls == 3)
+	button("PLAY")
+	button("World1")
+end)
+
+test("without automatic restarts, a crash waits for the button", function()
+	button("Back")
+	button("Back")
+	button("SETTINGS")
+	fake.signalOf(settings:FindFirstChild("Ride again after a crash", true):FindFirstChild("Switch"), "Activated"):Fire()
+	button("DONE")
+	button("PLAY")
+	button("World1")
+	button("Level4")
+	fake.held.W = true
+	fake.held.A = true
+	local hint = "Tap the round arrow"
+	for _ = 1, 60 * 20 do
+		frames(1 / 60)
+		if shows(hud, hint) then
+			break
+		end
+	end
+	assert(shows(hud, hint), "never crashed")
+	frames(3)
+	fake.held.W, fake.held.A = nil, nil
+	assert(shows(hud, hint), "restarted by itself")
+	fake.signalOf(hud:FindFirstChild("Retry"), "Activated"):Fire()
+	frames(0.2)
+	assert(not shows(hud, hint), "still waiting")
+	pause()
+	button("SETTINGS")
+	fake.signalOf(settings:FindFirstChild("Ride again after a crash", true):FindFirstChild("Switch"), "Activated"):Fire()
+	button("DONE")
+	button("RESUME")
 end)
 
 test("does not leave parts behind", function()
@@ -325,6 +402,22 @@ test("sounds play once they have IDs", function()
 	for _, name in { "click", "coin", "land", "checkpoint", "finish", "star", "menuMusic", "rideMusic" } do
 		assert(fake.played[name], `{name} never played`)
 	end
+end)
+
+print("Leaving and coming back")
+
+test("leaving saves everything, and coming back finds it", function()
+	local before = session.profile()
+	local Players = game:GetService("Players")
+	fake.signalOf(Players, "PlayerRemoving"):Fire(fake.player)
+	assert(server.get(fake.player) == nil)
+	local key, stored = next(fake.saves)
+	assert(key and stored.coins == before.coins and stored.lock == nil, "not saved")
+	fake.signalOf(Players, "PlayerAdded"):Fire(fake.player)
+	local after = session.profile()
+	assert(after ~= before and after.coins == before.coins and after.bike == "bluebolt" and after.levels[1].best == before.levels[1].best)
+	fake.shutDown()
+	assert(fake.saves[key].lock == nil, "shutting down did not let go of the save")
 end)
 
 harness.finish()

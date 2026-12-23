@@ -12,6 +12,8 @@ local STAGE = Vector2.new(400, 372)
 local PULSE = TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 local NOTICE_SECONDS = 2
 
+export type Actions = { play: () -> (), garage: () -> (), settings: () -> () }
+
 local MainMenu = {}
 
 local screens: { ScreenGui } = {}
@@ -19,6 +21,7 @@ local stars: TextLabel
 local coins: TextLabel
 local notice: TextLabel
 local notices = 0
+local standing = "" -- shown whenever there is nothing else to say
 
 local function titleWord(parent: Instance, text: string, color: Color3, x: number, y: number)
 	local function word(offset: number, tint: Color3): TextLabel
@@ -53,32 +56,16 @@ local function buildTitle(stage: Frame)
 	titleWord(title, "RUSH", Theme.UI.yellow, 96, 62)
 end
 
-local function counter(parent: Instance, right: boolean): TextLabel
-	local margin = Theme.Layout.margin
-	local chip = UI.panel(parent, UDim2.fromOffset(124, 44), Theme.UI.navy, 0.15)
-	chip.AnchorPoint = Vector2.new(if right then 1 else 0, 0)
-	chip.Position = UDim2.new(if right then 1 else 0, if right then -margin else margin, 0, margin)
-	UI.outline(chip, Theme.UI.slate, 2)
-	if right then
-		UI.coin(chip, 20, UDim2.fromOffset(24, 22))
-	else
-		local icon = UI.label(chip, "★", 24, UDim2.fromOffset(28, 44), UDim2.fromOffset(10, 0))
-		icon.TextColor3 = Theme.UI.yellow
-	end
-	local value = UI.label(chip, "0", 18, UDim2.new(1, -52, 1, 0), UDim2.fromOffset(44, 0))
-	value.TextXAlignment = Enum.TextXAlignment.Left
-	return value
-end
-
--- For the parts of the game that are still to come.
-local function comingSoon(what: string)
+-- A line at the bottom of the screen for a moment.
+function MainMenu.notify(text: string)
 	notices += 1
 	local mine = notices
-	notice.Text = `{what} opens in a later update`
+	notice.Text = text
 	notice.Visible = true
 	task.delay(NOTICE_SECONDS, function()
 		if notices == mine then
-			notice.Visible = false
+			notice.Text = standing
+			notice.Visible = standing ~= ""
 		end
 	end)
 end
@@ -90,6 +77,9 @@ function MainMenu.refresh(profile: Net.Profile, starsPossible: number)
 	end
 	stars.Text = `{total}/{starsPossible}`
 	coins.Text = tostring(profile.coins)
+	standing = if profile.saving then "" else "Your progress can't be saved right now. Try rejoining."
+	notice.Text = standing
+	notice.Visible = standing ~= ""
 end
 
 function MainMenu.setVisible(visible: boolean)
@@ -102,7 +92,7 @@ function MainMenu.isOpen(): boolean
 	return screens[1].Enabled
 end
 
-function MainMenu.start(parent: Instance, play: () -> ())
+function MainMenu.start(parent: Instance, actions: Actions)
 	local back = UI.screen("MenuShade", 3, Enum.ScreenInsets.None, parent)
 	-- Darkens the left side, so that the buttons stand out from the scenery
 	local shade = Instance.new("Frame")
@@ -116,8 +106,8 @@ function MainMenu.start(parent: Instance, play: () -> ())
 
 	local gui = UI.screen("MainMenu", 4, Enum.ScreenInsets.CoreUISafeInsets, parent)
 	screens = { gui, back }
-	stars = counter(gui, false)
-	coins = counter(gui, true)
+	stars = UI.counter(gui, false)
+	coins = UI.counter(gui, true)
 
 	local stage = Instance.new("Frame")
 	stage.Name = "Stage"
@@ -140,7 +130,7 @@ function MainMenu.start(parent: Instance, play: () -> ())
 		TweenService:Create(edge, PULSE, { Color = Theme.UI.yellow }):Play()
 	end
 	start.Activated:Connect(function()
-		play()
+		actions.play()
 	end)
 
 	for index, name in { "GARAGE", "LEADERBOARDS", "SETTINGS", "SHOP" } do
@@ -149,11 +139,17 @@ function MainMenu.start(parent: Instance, play: () -> ())
 		local button = UI.button(stage, name, if small then 14 else 15, UDim2.fromOffset(if small then 104 else 154, 52), false)
 		button.Position = UDim2.fromOffset(20 + column * 166, 250 + row * 62)
 		button.Activated:Connect(function()
-			comingSoon(name:sub(1, 1) .. name:sub(2):lower())
+			if name == "GARAGE" then
+				actions.garage()
+			elseif name == "SETTINGS" then
+				actions.settings()
+			else
+				MainMenu.notify(`{name:sub(1, 1)}{name:sub(2):lower()} opens in a later update`)
+			end
 		end)
 	end
 
-	notice = UI.label(gui, "", 18, UDim2.fromOffset(360, 44), UDim2.new(0.5, 0, 1, -Theme.Layout.margin))
+	notice = UI.label(gui, "", 17, UDim2.fromOffset(500, 44), UDim2.new(0.5, 0, 1, -Theme.Layout.margin))
 	notice.Name = "Notice"
 	notice.AnchorPoint = Vector2.new(0.5, 1)
 	notice.BackgroundColor3 = Theme.UI.navy

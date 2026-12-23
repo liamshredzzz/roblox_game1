@@ -5,11 +5,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Settings = require(ReplicatedStorage.Shared.Rules.Settings)
 
 local SessionController = {}
 
 local runEvent: RemoteEvent
-local profile: Net.Profile = { coins = 0, levels = {} }
+-- A stand-in until the real one arrives
+local profile: Net.Profile = {
+	coins = 0,
+	levels = {},
+	bikes = {},
+	bike = "rookie",
+	settings = Settings.defaults(),
+	saving = true,
+}
+local ready = false
+
+-- Whether the player's saved progress has arrived.
+function SessionController.isReady(): boolean
+	return ready
+end
 
 function SessionController.profile(): Net.Profile
 	return profile
@@ -30,6 +45,7 @@ function SessionController.start(onProfile: () -> (), onResult: (Net.RunResult) 
 
 	profileEvent.OnClientEvent:Connect(function(latest: Net.Profile)
 		profile = latest
+		ready = true
 		onProfile()
 	end)
 	resultEvent.OnClientEvent:Connect(function(result: Net.RunResult)

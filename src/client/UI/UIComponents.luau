@@ -176,6 +176,24 @@ function UIComponents.coin(parent: Instance, size: number, position: UDim2)
 	UIComponents.outline(coin, Theme.UI.orange, 2)
 end
 
+-- A number in a top corner of the screen: stars on the left, coins on the right.
+function UIComponents.counter(parent: Instance, right: boolean): TextLabel
+	local margin = Theme.Layout.margin
+	local chip = UIComponents.panel(parent, UDim2.fromOffset(124, 44), Theme.UI.navy, 0.15)
+	chip.AnchorPoint = Vector2.new(if right then 1 else 0, 0)
+	chip.Position = UDim2.new(if right then 1 else 0, if right then -margin else margin, 0, margin)
+	UIComponents.outline(chip, Theme.UI.slate, 2)
+	if right then
+		UIComponents.coin(chip, 20, UDim2.fromOffset(24, 22))
+	else
+		local icon = UIComponents.label(chip, "★", 24, UDim2.fromOffset(28, 44), UDim2.fromOffset(10, 0))
+		icon.TextColor3 = Theme.UI.yellow
+	end
+	local value = UIComponents.label(chip, "0", 18, UDim2.new(1, -52, 1, 0), UDim2.fromOffset(44, 0))
+	value.TextXAlignment = Enum.TextXAlignment.Left
+	return value
+end
+
 -- Three stars in a row, filled up to a count.
 export type Stars = { holder: Frame, set: (count: number) -> (), labels: { TextLabel } }
 

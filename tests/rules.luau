@@ -5,6 +5,12 @@ local test = harness.test
 local services = harness.game:GetService("ServerScriptService"):FindFirstChild("Server"):FindFirstChild("Services")
 local RunJudge = harness.require(services:FindFirstChild("RunJudge"))
 local RewardService = harness.require(services:FindFirstChild("RewardService"))
+local GarageService = harness.require(services:FindFirstChild("GarageService"))
+local SaveData = harness.require(services:FindFirstChild("SaveData"))
+local SaveStore = harness.require(services:FindFirstChild("SaveStore"))
+local BikeConfig = harness.shared("Config/BikeConfig")
+local Progress = harness.shared("Rules/Progress")
+local Settings = harness.shared("Rules/Settings")
 local LevelRegistry = harness.shared("Levels/LevelRegistry")
 local StarRating = harness.shared("Rules/StarRating")
 
@@ -16,7 +22,7 @@ local function profile()
 	for index = 1, #LevelRegistry do
 		levels[index] = { stars = 0, best = 0 }
 	end
-	return { coins = 0, levels = levels }
+	return { coins = 0, levels = levels, bikes = {}, bike = "rookie", settings = Settings.defaults(), saving = true }
 end
 
 -- A run that took a believable time, with everything but the finish done.
@@ -122,6 +128,172 @@ test("stunt coins stop at 40", function()
 	assert(one.reward.stunts == 18 and one.reward.pickups == 5 and one.reward.total == 133)
 	local lots = award(profile(), 20, 0, { frontFlip = 0, backFlip = 0, doubleFlip = 9, wheelie = 0, bigAir = 0 })
 	assert(lots.reward.stunts == 40)
+end)
+
+print("Unlocking")
+
+test("levels open one after another", function()
+	local who = profile()
+	assert(Progress.isOpen(who, 1) and not Progress.isOpen(who, 2))
+	award(who, 60)
+	assert(Progress.isOpen(who, 2) and not Progress.isOpen(who, 3))
+end)
+
+print("Garage")
+
+test("bikes cost what they should, and only once", function()
+	local who = profile()
+	who.coins = 300
+	assert(not GarageService.buy(who, "limeRacer"), "bought without enough coins")
+	assert(GarageService.buy(who, "bluebolt") and who.coins == 50 and who.bike == "bluebolt")
+	assert(not GarageService.buy(who, "bluebolt") and who.coins == 50, "charged twice")
+end)
+
+test("bikes that are not for coins cannot be bought or ridden", function()
+	local who = profile()
+	who.coins = 1e6
+	for _, id in { "frost", "goldenChampion", "galaxy", "royalFlame", "nothing", 7, {}, 0 / 0 } do
+		assert(not GarageService.buy(who, id) and not GarageService.equip(who, id), `got {id}`)
+	end
+	assert(not GarageService.equip(who, "bluebolt"), "rode a bike that is not theirs")
+	assert(who.coins == 1e6 and who.bike == "rookie")
+	assert(not GarageService.buy(who, "rookie") and GarageService.equip(who, "rookie"))
+end)
+
+test("every bike has its own name and a way to get it", function()
+	local seen = {}
+	for _, bike in BikeConfig do
+		assert(not seen[bike.id], `{bike.id} is there twice`)
+		seen[bike.id] = true
+		assert(bike.price or bike.world or bike.level or bike.premium, `{bike.id} cannot be had`)
+	end
+	assert(#BikeConfig == 12)
+end)
+
+print("Settings")
+
+test("odd settings are put right", function()
+	local settings = Settings.clean({ music = 2, effects = 0 / 0, engine = 0.2, controls = 9, shake = "yes", hints = false })
+	local usual = Settings.defaults()
+	assert(settings.music == usual.music and settings.effects == usual.effects and settings.engine == 0.2)
+	assert(settings.controls == 2 and settings.shake == true and settings.hints == false)
+	assert(Settings.clean("nonsense").music == usual.music)
+end)
+
+print("Saving")
+
+-- Stands in for a DataStore, with an optional number of failures first.
+local function newStore(failures)
+	local store = { saves = {}, failures = failures or 0, calls = 0 }
+	local function copy(value)
+		if type(value) ~= "table" then
+			return value
+		end
+		local result = {}
+		for key, item in value do
+			result[key] = copy(item)
+		end
+		return result
+	end
+	function store:UpdateAsync(key, change)
+		self.calls += 1
+		if self.failures > 0 then
+			self.failures -= 1
+			error("not now")
+		end
+		local value = change(copy(self.saves[key]))
+		if value ~= nil then
+			self.saves[key] = copy(value)
+		end
+	end
+	return store
+end
+
+local clock = 1000
+SaveStore.now = function()
+	return clock
+end
+SaveStore.wait = function(seconds)
+	clock += seconds
+end
+
+test("progress comes back on the next visit", function()
+	local store = newStore()
+	local who = SaveStore.load(store, 5, "a")
+	assert(who.coins == 0 and who.bike == "rookie")
+	award(who, 20)
+	who.coins += 500
+	GarageService.buy(who, "limeRacer")
+	who.settings.music = 0.1
+	assert(SaveStore.save(store, 5, "a", who, true))
+	local again = SaveStore.load(store, 5, "b")
+	assert(again.coins == 110 and again.bike == "limeRacer" and again.levels[1].best == 20 and again.levels[1].stars == 3)
+	assert(again.settings.music == 0.1 and again.levels[2].best == 0)
+	assert(SaveStore.load(store, 6, "c").coins == 0, "mixed up two players")
+end)
+
+test("a second server waits for the first to finish", function()
+	local store = newStore()
+	local first = SaveStore.load(store, 5, "a")
+	first.coins = 77
+	local usual = SaveStore.wait
+	local waits = 0
+	SaveStore.wait = function(seconds)
+		usual(seconds)
+		waits += 1
+		if waits == 2 then
+			SaveStore.save(store, 5, "a", first, true)
+		end
+	end
+	local second = SaveStore.load(store, 5, "b")
+	SaveStore.wait = usual
+	assert(second and second.coins == 77, "did not wait for the newest save")
+	first.coins = 1
+	assert(not SaveStore.save(store, 5, "a", first, false), "an old visit wrote over a new one")
+	assert(store.saves.player_5.coins == 77)
+end)
+
+test("a server that died does not lock a player out", function()
+	local store = newStore()
+	SaveStore.load(store, 5, "dead")
+	assert(SaveStore.load(store, 5, "soon") == nil, "took a save that is in use")
+	clock += 200
+	assert(SaveStore.load(store, 5, "later"), "still locked")
+end)
+
+test("short failures are retried, and long ones never look like a new player", function()
+	assert(SaveStore.load(newStore(3), 5, "a"), "gave up too soon")
+	local store = newStore()
+	local who = SaveStore.load(store, 5, "a")
+	who.coins = 40
+	store.failures = 2
+	assert(SaveStore.save(store, 5, "a", who, true), "lost a save")
+	store.failures = 100
+	assert(SaveStore.load(store, 5, "b") == nil, "made up a profile")
+	assert(store.saves.player_5.coins == 40)
+end)
+
+test("a save from a newer version is left alone", function()
+	local store = newStore()
+	store.saves.player_5 = { version = SaveData.version + 1, coins = 9 }
+	assert(SaveStore.load(store, 5, "a") == nil)
+	assert(store.saves.player_5.lock == nil and store.saves.player_5.coins == 9)
+end)
+
+test("damaged saves are repaired, and unknown parts kept", function()
+	local who = SaveData.read({
+		version = 1,
+		coins = -5,
+		levels = { ["1"] = { best = 20, stars = 9 }, ["2"] = "?", ["3"] = { best = -1, stars = 3 } },
+		bikes = { "bluebolt", "bluebolt", 4 },
+		bike = "galaxy",
+		settings = 3,
+	})
+	assert(who.coins == 0 and who.levels[1].stars == 3 and who.levels[2].best == 0 and who.levels[3].best == 0)
+	assert(#who.bikes == 1 and who.bike == "rookie", "rides a bike that is not theirs")
+	local stored = { trails = { "spark" }, levels = { ["50"] = { best = 9, stars = 1 } } }
+	SaveData.write(stored, who)
+	assert(stored.trails[1] == "spark" and stored.levels["50"].best == 9)
 end)
 
 harness.finish()

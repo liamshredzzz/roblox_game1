@@ -13,7 +13,9 @@ installed. GitHub runs it on every pull request and before every publish.
 - `tests/levels.luau` rides every level with a good rider and a clumsy one, from
   the start and from every checkpoint, and lands every flip that Flip School
   asks for.
-- `tests/rules.luau` tries to cheat the server, and checks what runs earn.
+- `tests/rules.luau` tries to cheat the server, and checks what runs earn,
+  what is unlocked, what bikes cost, and that saves survive failures, a second
+  server, a dead server and damaged data.
 - `tests/client.luau` runs the server and the client together against a stand-in
   for Roblox, and plays the levels with keys and touches.
 
@@ -33,6 +35,10 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] Star times feel fair: three stars takes a good run, not a perfect one
 - [ ] Confetti, star pops and the crash jolt look good, and are not too much
 - [ ] Sounds, once uploaded: levels are balanced and the engine is not tiring
+- [ ] Coins, stars, bikes and settings are still there after leaving and rejoining
+- [ ] The same after rejoining at once, and after a new version is published
+- [ ] The garage: the bike is lit well and nothing covers it
+- [ ] Settings: the sliders follow a thumb
 - [ ] Falling planks and coins look right
 - [ ] The server accepts real runs, on a slow connection too
 - [ ] The ride is smooth, with no stutter

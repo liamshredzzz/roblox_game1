@@ -24,6 +24,7 @@ local sparkle: Source
 local splinter: Source
 local glow: Source
 local sinceDust = 0
+local share = 1 -- of the usual number of particles
 
 local function createSource(name: string, color: Color3, size: number, speed: NumberRange, lifetime: NumberRange, texture: string): Source
 	local part = PartKit.block(holder, Vector3.new(0.2, 0.2, 0.2), CFrame.identity, color, { name = name, transparency = 1, shadow = false })
@@ -52,7 +53,12 @@ end
 
 local function emit(source: Source, x: number, y: number, amount: number)
 	source.part.CFrame = CFrame.new(x, y, 1)
-	source.emitter:Emit(amount)
+	source.emitter:Emit(math.ceil(amount * share))
+end
+
+-- Fewer particles, for a calmer picture.
+function EffectsController.setReduced(on: boolean)
+	share = if on then 0.35 else 1
 end
 
 function EffectsController.start(parent: Instance)
@@ -71,7 +77,7 @@ end
 -- Called every frame while the back wheel is digging in.
 function EffectsController.ride(x: number, y: number, wood: boolean, dt: number)
 	sinceDust += dt
-	if sinceDust >= DUST_INTERVAL then
+	if sinceDust >= DUST_INTERVAL / share then
 		sinceDust = 0
 		emit(if wood then splinter else dust, x, y, 1)
 	end

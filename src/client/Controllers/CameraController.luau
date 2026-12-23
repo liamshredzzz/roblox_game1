@@ -18,6 +18,7 @@ local zoom = 0
 local menu = false
 local shaking = 0
 local clock = 0
+local shakes = true
 
 local function approach(current: number, target: number, speed: number, dt: number): number
 	return current + (target - current) * (1 - math.exp(-speed * dt))
@@ -35,9 +36,13 @@ function CameraController.setMenu(on: boolean)
 	menu = on
 end
 
+function CameraController.setShake(on: boolean)
+	shakes = on
+end
+
 -- A short jolt. 1 is a crash.
 function CameraController.shake(strength: number)
-	if config.shake then
+	if shakes then
 		shaking = math.max(shaking, strength)
 	end
 end

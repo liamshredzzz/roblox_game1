@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local FormatTime = require(ReplicatedStorage.Shared.Utilities.FormatTime)
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Progress = require(ReplicatedStorage.Shared.Rules.Progress)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UI = require(script.Parent.UIComponents)
 local WorldRegistry = require(ReplicatedStorage.Shared.Levels.WorldRegistry)
@@ -31,7 +32,7 @@ local cards: { WorldCard } = {}
 local tiles: { Tile } = {}
 local world = 1
 local lastPlayed = 0
-local profile: Net.Profile = { coins = 0, levels = {} }
+local profile: Net.Profile
 
 -- How many levels of a world have been built
 local function built(number: number): number
@@ -147,7 +148,8 @@ local function showWorld(number: number)
 	levelStars.Text = `★ {earned}/{LEVELS_PER_WORLD * 3}`
 	for index, tile in tiles do
 		local level = (number - 1) * LEVELS_PER_WORLD + index
-		local open = index <= built(number)
+		local exists = index <= built(number)
+		local open = exists and Progress.isOpen(profile, level)
 		local record = profile.levels[level]
 		local finished = record ~= nil and record.best > 0
 		tile.button.Name = `Level{level}`
@@ -163,7 +165,7 @@ local function showWorld(number: number)
 		tile.name.Text = info.levels[index]
 		tile.stars.holder.Visible = open
 		tile.stars.set(if record then record.stars else 0)
-		tile.detail.Text = if not open then "Coming soon" elseif finished then FormatTime(record.best) else "Not ridden yet"
+		tile.detail.Text = if not exists then "Coming soon" elseif not open then `Finish level {level - 1}` elseif finished then FormatTime(record.best) else "Not ridden yet"
 	end
 end
 
@@ -246,7 +248,7 @@ function LevelSelect.start(parent: Instance, choose: (level: LevelRegistry.Level
 		tiles[index] = { button = button, number = number, name = name, stars = stars, detail = detail, lock = lock }
 		button.Activated:Connect(function()
 			local level = LevelRegistry[(world - 1) * LEVELS_PER_WORLD + index]
-			if level then
+			if level and Progress.isOpen(profile, level.number) then
 				choose(level)
 			end
 		end)

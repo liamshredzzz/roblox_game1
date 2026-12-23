@@ -31,10 +31,13 @@ local best: TextLabel
 local earned: TextLabel
 local breakdown: TextLabel
 local nextButton: TextButton
+local calm = false -- no confetti
+local refused = false
 local showing = 0 -- counts openings, so that late star pops can tell they are stale
 
 function ResultsScreen.open(level: LevelRegistry.Level, seconds: number)
 	showing += 1
+	refused = false
 	title.Text = `{level.name:upper()} COMPLETE!`
 	time.Text = FormatTime(seconds)
 	best.Text = "Checking your time..."
@@ -94,6 +97,7 @@ function ResultsScreen.fill(result: Net.RunResult)
 		return
 	end
 	if not result.accepted then
+		refused = true
 		best.Text = "The server could not check this run, so it did not count."
 		return
 	end
@@ -120,7 +124,7 @@ function ResultsScreen.fill(result: Net.RunResult)
 			scale.Parent = label
 			TweenService:Create(scale, POP, { Scale = 1 }):Play()
 			SoundController.play("star", 0.9 + 0.15 * index)
-			if index == 3 then
+			if index == 3 and not calm then
 				throwConfetti()
 			end
 		end)
@@ -131,6 +135,15 @@ function ResultsScreen.close()
 	showing += 1
 	confetti:ClearAllChildren()
 	overlay.Visible = false
+end
+
+-- Whether the server turned the last run down.
+function ResultsScreen.wasRefused(): boolean
+	return refused
+end
+
+function ResultsScreen.setCalm(on: boolean)
+	calm = on
 end
 
 function ResultsScreen.isOpen(): boolean

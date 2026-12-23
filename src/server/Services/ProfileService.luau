@@ -1,31 +1,128 @@
 --!strict
--- Each player's coins, stars and best times. For now they last only until the
--- player leaves; saving them is Phase 4.
+-- Each player's coins, stars, best times, bikes and settings while they are
+-- here. Everything else changes the profile in memory; only this module saves.
 
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 
-local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
-local Net = require(ReplicatedStorage.Shared.Net)
+local Net = require(game:GetService("ReplicatedStorage").Shared.Net)
+local SaveData = require(script.Parent.SaveData)
+local SaveStore = require(script.Parent.SaveStore)
+
+local STORE = "FlipRushPlayers"
+local AUTOSAVE_SECONDS = 60
+local SHUTDOWN_SECONDS = 25 -- Roblox allows 30
+
+type Session = {
+	userId: number,
+	visit: string,
+	profile: Net.Profile?, -- nil until loaded
+}
 
 local ProfileService = {}
 
-local profiles: { [Player]: Net.Profile } = {}
+local sessions: { [Player]: Session } = {}
+local store: SaveStore.Store? = nil
+local leaving = 0 -- final saves still under way
+local onLoaded: (Player, Net.Profile) -> ()
 
-function ProfileService.get(player: Player): Net.Profile
-	local profile = profiles[player]
-	if not profile then
-		local levels: { Net.LevelRecord } = {}
-		for index = 1, #LevelRegistry do
-			levels[index] = { stars = 0, best = 0 }
-		end
-		profile = { coins = 0, levels = levels }
-		profiles[player] = profile
-	end
-	return profile
+-- Nil while the player's save is still loading.
+function ProfileService.get(player: Player): Net.Profile?
+	local session = sessions[player]
+	return if session then session.profile else nil
 end
 
-function ProfileService.forget(player: Player)
-	profiles[player] = nil
+local function autosave(player: Player, session: Session, profile: Net.Profile, target: SaveStore.Store)
+	while true do
+		task.wait(AUTOSAVE_SECONDS)
+		if sessions[player] ~= session then
+			return
+		end
+		local saved = SaveStore.save(target, session.userId, session.visit, profile, false)
+		if saved ~= profile.saving and sessions[player] == session then
+			profile.saving = saved -- so that the player can be told
+			onLoaded(player, profile)
+		end
+	end
+end
+
+local function finalSave(session: Session, profile: Net.Profile, target: SaveStore.Store)
+	leaving += 1
+	SaveStore.save(target, session.userId, session.visit, profile, true)
+	leaving -= 1
+end
+
+local function join(player: Player)
+	if sessions[player] then
+		return
+	end
+	local session: Session = { userId = player.UserId, visit = HttpService:GenerateGUID(false), profile = nil }
+	sessions[player] = session
+
+	local target = store
+	local profile = if target then SaveStore.load(target, session.userId, session.visit) else nil
+	if sessions[player] ~= session then
+		-- Left while it was loading: hand the save straight back.
+		if target and profile then
+			finalSave(session, profile, target)
+		end
+		return
+	end
+	if target and profile then
+		session.profile = profile
+		task.spawn(autosave, player, session, profile, target)
+		onLoaded(player, profile)
+	else
+		-- Let them ride, but never write this over the real save.
+		local temporary = SaveData.read({})
+		temporary.saving = false
+		session.profile = temporary
+		onLoaded(player, temporary)
+	end
+end
+
+local function leave(player: Player)
+	local session = sessions[player]
+	sessions[player] = nil
+	local target = store
+	if session and session.profile and target then
+		finalSave(session, session.profile, target)
+	end
+end
+
+local function shutDown()
+	for player in table.clone(sessions) do
+		task.spawn(leave, player)
+	end
+	local waited = 0
+	while leaving > 0 and waited < SHUTDOWN_SECONDS do
+		waited += task.wait(0.1)
+	end
+end
+
+-- loaded is called when a profile is ready, and when its saving status changes.
+function ProfileService.start(loaded: (Player, Net.Profile) -> ())
+	onLoaded = loaded
+	-- Testing in Studio must never touch real saves, so it has none.
+	if not RunService:IsStudio() then
+		local ok, found = pcall(function()
+			return DataStoreService:GetDataStore(STORE)
+		end)
+		if ok then
+			store = found :: any
+		else
+			warn(`Saving is not available: {found}`)
+		end
+	end
+
+	Players.PlayerAdded:Connect(join)
+	Players.PlayerRemoving:Connect(leave)
+	for _, player in Players:GetPlayers() do
+		task.spawn(join, player)
+	end
+	game:BindToClose(shutDown)
 end
 
 return ProfileService

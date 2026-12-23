@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local BikeConfig = require(Shared.Config.BikeConfig)
 local BikeBuilder = require(script.Parent.Parent.Builders.BikeBuilder)
 local CameraController = require(script.Parent.CameraController)
 local CollisionGeometry = require(Shared.Physics.CollisionGeometry)
@@ -67,6 +68,8 @@ local scenery: LevelBuilder.Level
 local environment: EnvironmentBuilder.Environment
 local obstacles: ObstacleBuilder.Obstacles
 local bike: BikeBuilder.Bike
+local painted: BikeConfig.Paint? = nil
+local autoRestart = true
 local state: MotorcycleSimulation.State
 local stepper: FixedStepper.Stepper
 local reached = 0 -- the last checkpoint passed
@@ -344,7 +347,7 @@ function RideController.update(dt: number)
 				moveRider(thrown, math.min(dt, 1 / 30))
 			end
 			sinceCrash += dt
-			if sinceCrash >= GameConfig.Ride.restartSeconds then
+			if sinceCrash >= GameConfig.Ride.restartSeconds and (autoRestart or ride.demo or ride.finished) then
 				if ride.finished then
 					sinceCrash = -math.huge -- leave it lying past the finish
 				else
@@ -390,10 +393,29 @@ function RideController.load(level: LevelRegistry.Level, demo: boolean?)
 	RideController.restart()
 end
 
+-- Changes to another bike. It rides the same.
+function RideController.setPaint(paint: BikeConfig.Paint)
+	if paint ~= painted then
+		if painted then
+			bike.model:Destroy()
+		end
+		painted = paint
+		bike = BikeBuilder.build(world, paint)
+	end
+end
+
+-- With this off, a crashed bike waits for the restart button.
+function RideController.setAutoRestart(on: boolean)
+	autoRestart = on
+end
+
+function RideController.isWaiting(): boolean
+	return state.crashed and not autoRestart and sinceCrash >= GameConfig.Ride.restartSeconds
+end
+
 function RideController.start(parent: Instance, newListeners: Listeners)
 	world = parent
 	listeners = newListeners
-	bike = BikeBuilder.build(parent)
 end
 
 return RideController
