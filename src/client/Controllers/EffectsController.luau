@@ -21,6 +21,8 @@ local holder: Folder
 local dust: Source
 local puff: Source
 local sparkle: Source
+local splinter: Source
+local glow: Source
 local sinceDust = 0
 
 local function createSource(name: string, color: Color3, size: number, speed: NumberRange, lifetime: NumberRange, texture: string): Source
@@ -61,15 +63,17 @@ function EffectsController.start(parent: Instance)
 	local star = "rbxasset://textures/particles/sparkles_main.dds"
 	dust = createSource("Dust", palette.sand, 1.8, NumberRange.new(2, 5), NumberRange.new(0.3, 0.55), smoke)
 	puff = createSource("Puff", palette.cloud, 5, NumberRange.new(8, 16), NumberRange.new(0.4, 0.7), smoke)
+	splinter = createSource("Splinter", palette.wood, 1.2, NumberRange.new(2, 5), NumberRange.new(0.25, 0.45), smoke)
+	glow = createSource("Glow", Theme.Checkpoint.glow, 1.3, NumberRange.new(10, 20), NumberRange.new(0.4, 0.8), star)
 	sparkle = createSource("Sparkle", Theme.UI.yellow, 1, NumberRange.new(14, 26), NumberRange.new(0.4, 0.8), star)
 end
 
 -- Called every frame while the back wheel is digging in.
-function EffectsController.ride(x: number, y: number, dt: number)
+function EffectsController.ride(x: number, y: number, wood: boolean, dt: number)
 	sinceDust += dt
 	if sinceDust >= DUST_INTERVAL then
 		sinceDust = 0
-		emit(dust, x, y, 1)
+		emit(if wood then splinter else dust, x, y, 1)
 	end
 end
 
@@ -84,6 +88,10 @@ end
 
 function EffectsController.coin(x: number, y: number)
 	emit(sparkle, x, y, 4)
+end
+
+function EffectsController.checkpoint(x: number, y: number)
+	emit(glow, x, y, 14)
 end
 
 function EffectsController.celebrate(x: number, y: number)

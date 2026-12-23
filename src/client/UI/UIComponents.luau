@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
+local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 
 local QUICK = TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
@@ -12,7 +13,7 @@ local QUICK = TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Ou
 local UIComponents = {}
 
 function UIComponents.round(target: GuiObject, radius: UDim?)
-	local corner = Instance.new("UICorner")
+	local corner = target:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
 	corner.CornerRadius = radius or UDim.new(0, Theme.Layout.corner)
 	corner.Parent = target
 end
@@ -70,16 +71,21 @@ function UIComponents.card(sheet: Frame, width: number, height: number): Frame
 	card.Position = UDim2.fromScale(0.5, 0.5)
 	UIComponents.outline(card, Theme.UI.outline)
 
+	UIComponents.fit(card, width, height, 1.35)
+	return card
+end
+
+-- Scales something with a size in pixels so that it fits any screen.
+function UIComponents.fit(target: GuiObject, width: number, height: number, largest: number)
 	local scale = Instance.new("UIScale")
-	scale.Parent = card
+	scale.Parent = target
 	local camera = Workspace.CurrentCamera :: Camera
 	local function fit()
 		local screen = camera.ViewportSize
-		scale.Scale = math.clamp(math.min((screen.X - 24) / width, (screen.Y - 24) / height), 0.4, 1.35)
+		scale.Scale = math.clamp(math.min((screen.X - 24) / width, (screen.Y - 24) / height), 0.4, largest)
 	end
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	fit()
-	return card
 end
 
 function UIComponents.label(parent: Instance, text: string, textSize: number, size: UDim2, position: UDim2): TextLabel
@@ -126,6 +132,9 @@ function UIComponents.button(parent: Instance, text: string, textSize: number, s
 	button.MouseButton1Up:Connect(function()
 		resize(1)
 	end)
+	button.Activated:Connect(function()
+		SoundController.play("click")
+	end)
 	button.Parent = parent
 	return button
 end
@@ -156,6 +165,15 @@ function UIComponents.arrow(parent: Instance, x: number, y: number, size: number
 	UIComponents.bar(holder, 0.7, 0.5, 0.68, 0.22, 45, color)
 	holder.Parent = parent
 	return holder
+end
+
+-- A coin to put beside a number. Position is its middle.
+function UIComponents.coin(parent: Instance, size: number, position: UDim2)
+	local coin = UIComponents.panel(parent, UDim2.fromOffset(size, size), Theme.UI.yellow)
+	coin.AnchorPoint = Vector2.new(0.5, 0.5)
+	coin.Position = position
+	UIComponents.round(coin, UDim.new(0.5, 0))
+	UIComponents.outline(coin, Theme.UI.orange, 2)
 end
 
 -- Three stars in a row, filled up to a count.

@@ -3,8 +3,9 @@
 A side-scrolling motorcycle stunt game for Roblox: ride, jump, flip, crash and
 try again.
 
-**Status: Phase 2, the core game.** The first five levels, with checkpoints, star
-times, coins and stunts, on keyboard, touch and gamepad. Coins and stars are not
+**Status: Phase 3, visual polish.** A main menu, a world map and the first five
+levels, with checkpoints, star times, coins and stunts, on keyboard, touch and
+gamepad. It is silent until its sounds are uploaded: see below. Coins and stars are not
 saved yet: they last until the player leaves. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
 and what comes next.
 
@@ -35,6 +36,15 @@ Every change merged to `main` is tested, built with [Rojo](https://rojo.space) a
   re-run the failed job.
 
 To check which version is running, pause the game: it is written at the bottom of the panel.
+
+## Adding the sounds
+
+The game's sounds and music are original, made by `scripts/make_sounds.py`, and wait
+in `assets/sounds`. Roblox plays a sound only after it is uploaded and has an ID.
+
+1. Give the API key the Assets API as well, with read and write.
+2. On the Actions page, run **Upload sounds**. It prints an ID for each sound.
+3. Put the IDs in `src/shared/Config/SoundConfig.luau`.
 
 ## Opening it in Roblox Studio (optional)
 

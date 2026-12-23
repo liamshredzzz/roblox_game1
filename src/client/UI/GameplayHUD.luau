@@ -85,10 +85,7 @@ local function buildHud(gui: ScreenGui, actions: Actions)
 	local purse = UI.panel(gui, UDim2.fromOffset(78, 36), Theme.UI.navy, GLASS)
 	purse.AnchorPoint = Vector2.new(1, 0)
 	purse.Position = UDim2.new(1, -margin - BUTTON - gap, 0, margin + 8)
-	local dot = UI.panel(purse, UDim2.fromOffset(18, 18), Theme.UI.yellow)
-	dot.Position = UDim2.fromOffset(10, 9)
-	UI.round(dot, UDim.new(0.5, 0))
-	UI.outline(dot, Theme.UI.orange, 2)
+	UI.coin(purse, 18, UDim2.fromOffset(19, 18))
 	coins = UI.label(purse, "0", 18, UDim2.new(1, -36, 1, 0), UDim2.fromOffset(34, 0))
 	coins.TextXAlignment = Enum.TextXAlignment.Left
 
@@ -134,7 +131,7 @@ local function buildPause(gui: ScreenGui, actions: Actions)
 		end)
 	end
 
-	UI.label(card, `Phase 2 test, version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
+	UI.label(card, `Phase 3 test, version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
 end
 
 function GameplayHUD.setLevel(newLevel: LevelRegistry.Level)

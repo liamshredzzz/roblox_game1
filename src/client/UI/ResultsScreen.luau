@@ -8,17 +8,22 @@ local TweenService = game:GetService("TweenService")
 local FormatTime = require(ReplicatedStorage.Shared.Utilities.FormatTime)
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local Net = require(ReplicatedStorage.Shared.Net)
+local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UI = require(script.Parent.UIComponents)
 
 local POP = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 local STAR_DELAY = 0.18
+local CONFETTI = 36
+local CONFETTI_SECONDS = 1.6
+local CONFETTI_COLORS = { Theme.UI.yellow, Theme.UI.orange, Theme.UI.lightBlue, Theme.UI.green, Theme.UI.red }
 
 export type Actions = { next: () -> (), retry: () -> (), levels: () -> () }
 
 local ResultsScreen = {}
 
 local overlay: Frame
+local confetti: Frame
 local title: TextLabel
 local stars: UI.Stars
 local time: TextLabel
@@ -39,6 +44,32 @@ function ResultsScreen.open(level: LevelRegistry.Level, seconds: number)
 	stars.set(0)
 	nextButton.Text = if level.number < #LevelRegistry then "NEXT LEVEL" else "PLAY AGAIN"
 	overlay.Visible = true
+end
+
+-- Paper falling past the panel, for three stars
+local function throwConfetti()
+	confetti:ClearAllChildren()
+	for index = 1, CONFETTI do
+		local piece = Instance.new("Frame")
+		piece.AnchorPoint = Vector2.new(0.5, 0.5)
+		piece.BackgroundColor3 = CONFETTI_COLORS[index % #CONFETTI_COLORS + 1]
+		piece.BorderSizePixel = 0
+		piece.Position = UDim2.fromScale(math.random(), -0.05 - math.random() * 0.25)
+		piece.Rotation = math.random(0, 360)
+		piece.Size = UDim2.fromOffset(math.random(8, 14), math.random(12, 20))
+		piece.Parent = confetti
+		local fall = TweenInfo.new(CONFETTI_SECONDS * (0.7 + math.random() * 0.6), Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		TweenService:Create(piece, fall, {
+			Position = UDim2.fromScale(piece.Position.X.Scale + math.random() * 0.2 - 0.1, 1.1),
+			Rotation = piece.Rotation + math.random(-400, 400),
+		}):Play()
+	end
+	local opening = showing
+	task.delay(CONFETTI_SECONDS * 1.4, function()
+		if showing == opening then
+			confetti:ClearAllChildren()
+		end
+	end)
 end
 
 local function describe(reward: Net.Reward): string
@@ -73,6 +104,9 @@ function ResultsScreen.fill(result: Net.RunResult)
 	earned.Text = `+{result.reward.total} coins`
 	breakdown.Text = describe(result.reward)
 
+	if result.newBest then
+		SoundController.play("record")
+	end
 	local opening = showing
 	for index = 1, result.stars do
 		task.delay(STAR_DELAY * index, function()
@@ -85,12 +119,17 @@ function ResultsScreen.fill(result: Net.RunResult)
 			scale.Scale = 1.7
 			scale.Parent = label
 			TweenService:Create(scale, POP, { Scale = 1 }):Play()
+			SoundController.play("star", 0.9 + 0.15 * index)
+			if index == 3 then
+				throwConfetti()
+			end
 		end)
 	end
 end
 
 function ResultsScreen.close()
 	showing += 1
+	confetti:ClearAllChildren()
 	overlay.Visible = false
 end
 
@@ -101,6 +140,11 @@ end
 function ResultsScreen.start(parent: Instance, actions: Actions)
 	local gui = UI.screen("Results", 6, Enum.ScreenInsets.None, parent)
 	overlay = UI.overlay(gui, "Results")
+	confetti = Instance.new("Frame")
+	confetti.Name = "Confetti"
+	confetti.BackgroundTransparency = 1
+	confetti.Size = UDim2.fromScale(1, 1)
+	confetti.Parent = overlay
 	local card = UI.card(overlay, 480, 350)
 
 	local function line(size: number, y: number, color: Color3): TextLabel

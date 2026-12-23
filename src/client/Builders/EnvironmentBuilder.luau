@@ -14,12 +14,16 @@ local TrackBuilder = require(ReplicatedStorage.Shared.Levels.TrackBuilder)
 local SKY_DISTANCE = 480
 local FAR: PartKit.Options = { shadow = false }
 
+local GULLS = 5
+local GULL_SPREAD = 150 -- they reappear on the far side after drifting this far off
+
 local palette = Theme.World.SunshineShores
 
 export type Environment = {
 	folder: Folder,
 	-- Keeps the sky and sea around the camera, however long the level is.
-	follow: (x: number, y: number) -> (),
+	-- dt moves the birds along.
+	follow: (x: number, y: number, dt: number) -> (),
 }
 
 local EnvironmentBuilder = {}
@@ -110,6 +114,44 @@ local function buildHill(folder: Instance, x: number, base: number, top: number,
 	end
 end
 
+local function buildSailboat(folder: Instance, x: number, sea: number, z: number, sail: Color3)
+	PartKit.blob(folder, Vector3.new(17, 5, 6), CFrame.new(x, sea + 1.2, z), faded(Theme.UI.cream, 0.15), FAR)
+	PartKit.block(folder, Vector3.new(0.6, 19, 0.6), CFrame.new(x, sea + 11, z), faded(palette.woodDark, 0.25), FAR)
+	PartKit.triangle(folder, Vector2.new(x + 0.8, sea + 4), Vector2.new(x + 9, sea + 4), Vector2.new(x + 0.8, sea + 20), z, 0.5, faded(sail, 0.2), FAR)
+	PartKit.triangle(folder, Vector2.new(x - 0.8, sea + 5), Vector2.new(x - 6, sea + 5), Vector2.new(x - 0.8, sea + 17), z, 0.5, faded(Theme.UI.cream, 0.1), FAR)
+end
+
+type Gull = { body: BasePart, left: BasePart, right: BasePart, x: number, y: number, z: number, speed: number, beat: number }
+
+local function buildGulls(folder: Instance, random: Random): (x: number, y: number, dt: number) -> ()
+	local gulls: { Gull } = {}
+	for index = 1, GULLS do
+		gulls[index] = {
+			body = PartKit.blob(folder, Vector3.new(2.6, 0.9, 0.9), CFrame.identity, palette.cloud, FAR),
+			left = PartKit.block(folder, Vector3.new(2.6, 0.18, 0.8), CFrame.identity, palette.cloud, FAR),
+			right = PartKit.block(folder, Vector3.new(2.6, 0.18, 0.8), CFrame.identity, palette.cloud, FAR),
+			x = random:NextNumber(-GULL_SPREAD, GULL_SPREAD),
+			y = random:NextNumber(14, 30),
+			z = random:NextNumber(-130, -60),
+			speed = random:NextNumber(5, 11),
+			beat = random:NextNumber(0, 6),
+		}
+	end
+	return function(cameraX: number, cameraY: number, dt: number)
+		for _, gull in gulls do
+			gull.x += gull.speed * dt
+			gull.beat += dt * 7
+			-- Seen from the side, the wings rise and fall behind and in front.
+			local x = cameraX + (gull.x - cameraX + GULL_SPREAD) % (2 * GULL_SPREAD) - GULL_SPREAD
+			local place = CFrame.new(x, cameraY + gull.y + math.sin(gull.beat * 0.2) * 2, gull.z)
+			local flap = 0.35 + 0.4 * math.sin(gull.beat)
+			gull.body.CFrame = place
+			gull.left.CFrame = place * CFrame.Angles(0, 0, -flap) * CFrame.new(-1.5, 0.2, 0)
+			gull.right.CFrame = place * CFrame.Angles(0, 0, flap) * CFrame.new(1.5, 0.2, 0)
+		end
+	end
+end
+
 -- Hills need to sit on the horizon near the height of the track beside them.
 local function averageHeight(track: TrackBuilder.Track, x: number): number
 	local total, count = 0, 0
@@ -169,10 +211,21 @@ function EnvironmentBuilder.build(track: TrackBuilder.Track, parent: Instance): 
 		x += random:NextNumber(110, 190)
 	end
 
+	x = first - 200
+	local sails = { Theme.UI.orange, Theme.UI.red, Theme.UI.yellow }
+	local boats = 0
+	while x < last + 200 do
+		boats += 1
+		buildSailboat(folder, x, sea, random:NextNumber(-270, -215), sails[boats % #sails + 1])
+		x += random:NextNumber(220, 380)
+	end
+	local moveGulls = buildGulls(folder, random)
+
 	folder.Parent = parent
 	return {
 		folder = folder,
-		follow = function(cameraX: number, cameraY: number)
+		follow = function(cameraX: number, cameraY: number, dt: number)
+			moveGulls(cameraX, cameraY, dt)
 			sky.CFrame = CFrame.new(cameraX, cameraY, -SKY_DISTANCE)
 			local sunPlace = Vector3.new(cameraX + 115, cameraY + 100, -SKY_DISTANCE + 12)
 			local facing = CFrame.Angles(0, math.pi / 2, 0)

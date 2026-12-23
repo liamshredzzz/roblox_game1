@@ -1,0 +1,127 @@
+--!strict
+-- The five worlds and the names of all their levels, for the menus. The levels
+-- that can be ridden so far are in LevelRegistry.
+
+local hex = Color3.fromHex
+
+export type World = {
+	name: string,
+	levels: { string },
+	-- A little picture of the place
+	skyTop: Color3,
+	skyBottom: Color3,
+	far: Color3,
+	near: Color3,
+	ground: Color3,
+	accent: Color3,
+}
+
+local worlds: { World } = {
+	{
+		name = "Sunshine Shores",
+		levels = {
+			"First Ride",
+			"Beach Bounce",
+			"Coconut Crossing",
+			"Flip School",
+			"Boardwalk Breakout",
+			"Seaside Swing",
+			"Wave Rider",
+			"Spring Beach",
+			"Lighthouse Leap",
+			"Coastal Carnival",
+		},
+		skyTop = hex("#62C9F5"),
+		skyBottom = hex("#C5F2FF"),
+		far = hex("#45C9D9"),
+		near = hex("#65B83E"),
+		ground = hex("#D69D59"),
+		accent = hex("#308C52"),
+	},
+	{
+		name = "Rustrock Canyon",
+		levels = {
+			"Dusty Descent",
+			"Boulder Run",
+			"Canyon Crossing",
+			"Minecart Madness",
+			"Rickety Railway",
+			"Sandstone Spiral",
+			"TNT Trouble",
+			"Crumbling Cliff",
+			"Runaway Express",
+			"Canyon Catastrophe",
+		},
+		skyTop = hex("#76CAE8"),
+		skyBottom = hex("#FFE2A2"),
+		far = hex("#D49A75"),
+		near = hex("#DD8950"),
+		ground = hex("#C77D43"),
+		accent = hex("#55965A"),
+	},
+	{
+		name = "Frostbite Summit",
+		levels = {
+			"Frozen Road",
+			"Icebreaker",
+			"Snowball Sprint",
+			"Glacier Gaps",
+			"Avalanche Alley",
+			"Frost Lift",
+			"Slippery Summit",
+			"Icicle Escape",
+			"Polar Plunge",
+			"Whiteout Rush",
+		},
+		skyTop = hex("#829FEA"),
+		skyBottom = hex("#DFEEFF"),
+		far = hex("#6276A3"),
+		near = hex("#B6D1EE"),
+		ground = hex("#F1FAFF"),
+		accent = hex("#285E70"),
+	},
+	{
+		name = "Turbo Works",
+		levels = {
+			"Factory Entrance",
+			"Piston Panic",
+			"Gear Grinder",
+			"Conveyor Chaos",
+			"Swing Shift",
+			"Pinball Factory",
+			"Crusher Crossing",
+			"Assembly Line",
+			"Turbo Tower",
+			"Factory Meltdown",
+		},
+		skyTop = hex("#273B58"),
+		skyBottom = hex("#405B78"),
+		far = hex("#667D92"),
+		near = hex("#36495A"),
+		ground = hex("#F5C845"),
+		accent = hex("#42D7EC"),
+	},
+	{
+		name = "Magma Ridge",
+		levels = {
+			"Lava Landing",
+			"Ashfall",
+			"Magma Bridges",
+			"Volcano Lift",
+			"Eruption Escape",
+			"Lava Pinball",
+			"Crater Crossing",
+			"Rising Inferno",
+			"The Last Ridge",
+			"Ultimate Flip Rush",
+		},
+		skyTop = hex("#392B55"),
+		skyBottom = hex("#E87A51"),
+		far = hex("#574054"),
+		near = hex("#49424F"),
+		ground = hex("#2D2834"),
+		accent = hex("#FF8425"),
+	},
+}
+
+return table.freeze(worlds)

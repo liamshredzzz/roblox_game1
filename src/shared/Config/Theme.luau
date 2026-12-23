@@ -19,11 +19,13 @@ return table.freeze({
 		red = hex("#E94E45"),
 		muted = hex("#91A5B9"),
 		outline = hex("#17212D"),
+		levelLocked = hex("#253648"),
 		levelDone = hex("#327B55"),
 		emptyStar = hex("#647789"),
 	}),
 
 	Font = table.freeze({
+		title = Enum.Font.LuckiestGuy,
 		heavy = Enum.Font.GothamBlack,
 		bold = Enum.Font.GothamBold,
 	}),

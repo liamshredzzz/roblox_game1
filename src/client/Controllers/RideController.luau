@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage.Shared
 local BikeBuilder = require(script.Parent.Parent.Builders.BikeBuilder)
 local CameraController = require(script.Parent.CameraController)
 local CollisionGeometry = require(Shared.Physics.CollisionGeometry)
+local DemoRider = require(script.Parent.DemoRider)
 local EffectsController = require(script.Parent.EffectsController)
 local EnvironmentBuilder = require(script.Parent.Parent.Builders.EnvironmentBuilder)
 local FixedStepper = require(Shared.Physics.FixedStepper)
@@ -19,6 +20,7 @@ local MotorcycleSimulation = require(Shared.Physics.MotorcycleSimulation)
 local Net = require(Shared.Net)
 local ObstacleBuilder = require(script.Parent.Parent.Builders.ObstacleBuilder)
 local PhysicsConfig = require(Shared.Config.PhysicsConfig)
+local SoundController = require(script.Parent.SoundController)
 local Theme = require(Shared.Config.Theme)
 local TrackBuilder = require(Shared.Levels.TrackBuilder)
 
@@ -26,6 +28,11 @@ local NO_INPUT: MotorcycleSimulation.Input = { throttle = false, brake = false, 
 local COAST: MotorcycleSimulation.Input = { throttle = false, brake = true, lean = 0 }
 local RIDER_RADIUS = 0.9
 local COIN_REACH = 3.4
+-- A landing earns a "NICE LANDING!" after this long in the air, if it is gentle
+-- and nothing better is said about the jump.
+local NICE_AIR_SECONDS = 0.75
+local NICE_LANDING_SPEED = 30
+local NICE_WAIT = 0.35
 
 type Rider = { x: number, y: number, angle: number, vx: number, vy: number, spin: number }
 
@@ -34,6 +41,7 @@ export type Ride = {
 	started: boolean,
 	finished: boolean,
 	paused: boolean,
+	demo: boolean, -- riding by itself behind the menus
 	progress: number,
 	coins: number, -- collected so far
 }
@@ -47,7 +55,7 @@ export type Listeners = {
 
 local RideController = {}
 
-local ride: Ride = { time = 0, started = false, finished = false, paused = false, progress = 0, coins = 0 }
+local ride: Ride = { time = 0, started = false, finished = false, paused = false, demo = false, progress = 0, coins = 0 }
 RideController.ride = ride
 
 local listeners: Listeners
@@ -68,6 +76,9 @@ local lean = 0
 local collected: { number } = {}
 local isCollected: { [number]: boolean } = {}
 local stunts: Net.StuntCounts
+local lastAirTime = 0
+local niceLandingIn = 0
+local input = NO_INPUT
 
 local function spawnAt(marker: TrackBuilder.Marker)
 	state = MotorcycleSimulation.spawn(geometry, marker.x, marker.y)
@@ -75,6 +86,8 @@ local function spawnAt(marker: TrackBuilder.Marker)
 	sinceCrash = 0
 	thrown = nil
 	lean = 0
+	lastAirTime = 0
+	niceLandingIn = 0
 	CameraController.snap(state.y)
 end
 
@@ -141,17 +154,37 @@ local function moveRider(rider: Rider, dt: number)
 	end
 end
 
+local function say(text: string)
+	niceLandingIn = 0
+	if not ride.demo then
+		EffectsController.words(text, state.x + 4, state.y + 6)
+		SoundController.play("stunt")
+	end
+end
+
 local function handleEvents()
 	local wheelY = state.y - 2
 	for _, event in state.events do
 		if event.kind == "crash" then
 			sinceCrash = 0
 			throwRider()
+			niceLandingIn = 0
 			EffectsController.crash(state.x, state.y)
-			EffectsController.words(if event.reason == "fell" then "OOPS!" else "CRASH!", state.x, state.y + 6, Theme.UI.red)
+			if not ride.demo then
+				local fell = event.reason == "fell"
+				CameraController.shake(1)
+				SoundController.play(if fell then "fall" else "crash")
+				EffectsController.words(if fell then "OOPS!" else "CRASH!", state.x, state.y + 6, Theme.UI.red)
+			end
 		elseif event.kind == "land" then
 			if event.speed > 12 then
 				EffectsController.land(state.x, wheelY, event.speed)
+				if not ride.demo then
+					SoundController.play("land", 1.25 - math.clamp(event.speed / 120, 0, 0.45))
+				end
+			end
+			if lastAirTime > NICE_AIR_SECONDS and event.speed < NICE_LANDING_SPEED then
+				niceLandingIn = NICE_WAIT
 			end
 		elseif event.kind == "flip" then
 			if event.turns > 1 then
@@ -165,16 +198,19 @@ local function handleEvents()
 			if event.turns > 2 then
 				name = `{event.turns}X FLIP!`
 			end
-			EffectsController.words(name, state.x + 4, state.y + 6)
+			say(name)
 			EffectsController.celebrate(state.x, state.y + 3)
 		elseif event.kind == "bigAir" then
 			stunts.bigAir += 1
-			EffectsController.words("BIG AIR!", state.x + 4, state.y + 6)
+			say("BIG AIR!")
 		elseif event.kind == "wheelie" then
 			stunts.wheelie += 1
-			EffectsController.words("WHEELIE!", state.x + 4, state.y + 6)
+			say("WHEELIE!")
 		elseif event.kind == "launch" then
 			EffectsController.land(state.x, wheelY, 40)
+			if not ride.demo then
+				SoundController.play("spring")
+			end
 		end
 	end
 	table.clear(state.events)
@@ -191,6 +227,9 @@ local function collectCoins()
 				ride.coins += 1
 				obstacles.takeCoin(index)
 				EffectsController.coin(coin.x, coin.y)
+				if not ride.demo then
+					SoundController.play("coin")
+				end
 			end
 		end
 	end
@@ -208,9 +247,12 @@ local function checkProgress()
 				scenery.checkpoints[passed].setActive(true)
 			end
 			reached = index
-			listeners.checkpoint(index)
-			EffectsController.words("CHECKPOINT", marker.x + 4, marker.y + 12, Theme.UI.green)
-			EffectsController.celebrate(marker.x, marker.y + 8)
+			EffectsController.checkpoint(marker.x, marker.y + 8)
+			if not ride.demo then
+				listeners.checkpoint(index)
+				SoundController.play("checkpoint")
+				EffectsController.words("CHECKPOINT", marker.x + 4, marker.y + 12, Theme.UI.green)
+			end
 			break
 		end
 	end
@@ -220,7 +262,10 @@ local function checkProgress()
 		if state.x >= finish.x then
 			ride.finished = true
 			EffectsController.celebrate(finish.x + 2, finish.y + 6)
-			listeners.finish({ time = ride.time, coins = collected, stunts = stunts })
+			if not ride.demo then
+				SoundController.play("finish")
+				listeners.finish({ time = ride.time, coins = collected, stunts = stunts })
+			end
 		end
 	end
 end
@@ -230,11 +275,11 @@ local function draw(dt: number)
 	local x, y = pose.x, pose.y
 
 	-- The rider sits forward on the throttle and back on the brakes.
-	local input = if state.crashed then NO_INPUT else InputController.read()
-	local target = -0.28 * input.lean
-	if input.throttle then
+	local held = if state.crashed then NO_INPUT else input
+	local target = -0.28 * held.lean
+	if held.throttle then
 		target -= 0.12
-	elseif input.brake then
+	elseif held.brake then
 		target += 0.2
 	end
 	lean += (target - lean) * (1 - math.exp(-12 * dt))
@@ -252,19 +297,26 @@ local function draw(dt: number)
 		{ lean = lean, limbs = if thrown then 1 else 0, thrown = riderCFrame }
 	)
 
-	if state.rear.grounded and input.throttle and math.abs(state.vx) > 3 then
+	if state.rear.grounded and held.throttle and math.abs(state.vx) > 3 then
 		local cos, sin = math.cos(pose.angle), math.sin(pose.angle)
 		local footX, footY = pose.rearX - 0.5, pose.rearY - PhysicsConfig.wheelRadius + 0.2
-		EffectsController.ride(x + footX * cos - footY * sin, y + footX * sin + footY * cos, dt)
+		local chain = TrackBuilder.surface(track, x)
+		local wood = chain ~= nil and chain.style == "wood"
+		EffectsController.ride(x + footX * cos - footY * sin, y + footX * sin + footY * cos, wood, dt)
 	end
 end
 
 function RideController.update(dt: number)
 	if not ride.paused then
-		local input = if ride.finished then COAST else InputController.read()
+		input = if ride.demo
+			then DemoRider(track, state)
+			elseif ride.finished then COAST
+			else InputController.read()
 		if not ride.started and (input.throttle or input.brake or input.lean ~= 0) then
 			ride.started = true
-			listeners.go()
+			if not ride.demo then
+				listeners.go()
+			end
 		end
 		if ride.started and not ride.finished then
 			ride.time += dt
@@ -275,7 +327,17 @@ function RideController.update(dt: number)
 			MotorcycleSimulation.crash(state, "fell")
 		end
 		handleEvents()
+		lastAirTime = state.airTime
+		if niceLandingIn > 0 then
+			niceLandingIn -= dt
+			if niceLandingIn <= 0 then
+				say("NICE LANDING!")
+			end
+		end
 		checkProgress()
+		if ride.demo and ride.finished then
+			RideController.restart()
+		end
 
 		if state.crashed then
 			if thrown then
@@ -293,15 +355,25 @@ function RideController.update(dt: number)
 	end
 
 	draw(if ride.paused then 0 else dt)
+	SoundController.engine(
+		not (ride.paused or ride.demo or state.crashed),
+		state.vx,
+		input.throttle,
+		state.airTime > 0.1,
+		dt
+	)
 	local pose = FixedStepper.pose(stepper)
 	local cameraX, cameraY =
 		CameraController.update(pose.x, pose.y, state.vx, state.vy, state.airTime, if ride.paused then 0 else dt)
-	environment.follow(cameraX, cameraY)
+	environment.follow(cameraX, cameraY, if ride.paused then 0 else dt)
 	obstacles.update(cameraX, state.time, state.touched)
 end
 
--- Clears away the current level and builds another.
-function RideController.load(level: LevelRegistry.Level)
+-- Clears away the current level and builds another. In a demo the bike rides by
+-- itself, over to the right to leave room for a menu.
+function RideController.load(level: LevelRegistry.Level, demo: boolean?)
+	ride.demo = demo == true
+	CameraController.setMenu(ride.demo)
 	if loaded then
 		loaded:Destroy()
 	end
