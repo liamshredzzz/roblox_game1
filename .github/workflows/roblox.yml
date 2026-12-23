@@ -11,7 +11,7 @@ permissions:
 
 env:
   # The place that main is published to. Publishing overwrites it.
-  ROBLOX_PLACE_ID: ""
+  ROBLOX_PLACE_ID: "87092318222354"
   ROJO_VERSION: "7.7.1"
 
 jobs:
