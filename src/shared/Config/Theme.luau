@@ -19,8 +19,6 @@ return table.freeze({
 		red = hex("#E94E45"),
 		muted = hex("#91A5B9"),
 		outline = hex("#17212D"),
-		levelLocked = hex("#253648"),
-		levelDone = hex("#327B55"),
 		emptyStar = hex("#647789"),
 	}),
 
@@ -28,13 +26,28 @@ return table.freeze({
 		title = Enum.Font.LuckiestGuy,
 		heavy = Enum.Font.GothamBlack,
 		bold = Enum.Font.GothamBold,
+		button = Enum.Font.FredokaOne,
 	}),
+
+	-- Each button has a face, a darker lip that it sinks onto, and its words
+	Button = table.freeze({
+		orange = table.freeze({ face = hex("#FF943D"), lip = hex("#C65316"), text = hex("#FFFFFF") }),
+		blue = table.freeze({ face = hex("#2E9BD6"), lip = hex("#1B6596"), text = hex("#FFFFFF") }),
+		green = table.freeze({ face = hex("#42CD78"), lip = hex("#24854A"), text = hex("#FFFFFF") }),
+		red = table.freeze({ face = hex("#E94E45"), lip = hex("#9C2923"), text = hex("#FFFFFF") }),
+		slate = table.freeze({ face = hex("#48698A"), lip = hex("#2B4159"), text = hex("#FFF8E8") }),
+		done = table.freeze({ face = hex("#38925F"), lip = hex("#205C3A"), text = hex("#FFF8E8") }),
+		locked = table.freeze({ face = hex("#2B3F55"), lip = hex("#1B2938"), text = hex("#91A5B9") }),
+	}),
+	-- Laid over every face, so that it is a little darker towards the bottom
+	buttonShade = ColorSequence.new(hex("#FFFFFF"), hex("#DCDCDC")),
 
 	Layout = table.freeze({
 		margin = 16,
 		gap = 10,
 		corner = 14,
 		stroke = 3,
+		buttonDepth = 6, -- how far a button sinks when pressed
 	}),
 
 	Checkpoint = table.freeze({

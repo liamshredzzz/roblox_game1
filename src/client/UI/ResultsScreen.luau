@@ -45,7 +45,7 @@ function ResultsScreen.open(level: LevelRegistry.Level, seconds: number)
 	earned.Text = ""
 	breakdown.Text = ""
 	stars.set(0)
-	nextButton.Text = if level.number < #LevelRegistry then "NEXT LEVEL" else "PLAY AGAIN"
+	UI.setText(nextButton, if level.number < #LevelRegistry then "NEXT LEVEL" else "PLAY AGAIN")
 	overlay.Visible = true
 end
 
@@ -174,13 +174,13 @@ function ResultsScreen.start(parent: Instance, actions: Actions)
 	earned.Font = Theme.Font.heavy
 	breakdown = line(14, 220, Theme.UI.cream)
 
-	nextButton = UI.button(card, "NEXT LEVEL", 20, UDim2.fromOffset(200, 60), true)
+	nextButton = UI.button(card, "NEXT LEVEL", 23, UDim2.fromOffset(200, 60), Theme.Button.orange)
 	nextButton.Position = UDim2.fromOffset(260, 268)
 	nextButton.Activated:Connect(function()
 		actions.next()
 	end)
 	for index, option in { { text = "LEVELS", run = actions.levels }, { text = "RETRY", run = actions.retry } } do
-		local button = UI.button(card, option.text, 16, UDim2.fromOffset(108, 60), false)
+		local button = UI.button(card, option.text, 18, UDim2.fromOffset(108, 60), Theme.Button.blue)
 		button.Position = UDim2.fromOffset(20 + (index - 1) * 120, 268)
 		button.Activated:Connect(function()
 			option.run()

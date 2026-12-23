@@ -124,10 +124,10 @@ local function buildPreview(parent: Instance, info: WorldRegistry.World, open: b
 end
 
 local function header(card: Frame, text: string, back: () -> ()): (TextLabel, TextLabel)
-	local button = UI.button(card, "", 1, UDim2.fromOffset(50, 46), false)
+	local button = UI.button(card, "", 1, UDim2.fromOffset(54, 50), Theme.Button.slate)
 	button.Name = "Back"
 	button.Position = UDim2.fromOffset(PADDING, 14)
-	UI.arrow(button, 0.46, 0.5, 0.42, -90, Theme.UI.cream)
+	UI.triangle(UI.icon(UI.face(button), 28, UDim2.new(0.5, -2, 0.5, 1)), 0.5, 0.5, 1, -90, Theme.UI.cream)
 	button.Activated:Connect(function()
 		back()
 	end)
@@ -154,11 +154,11 @@ local function showWorld(number: number)
 		local finished = record ~= nil and record.best > 0
 		tile.button.Name = `Level{level}`
 		tile.button.Active = open
-		tile.button.BackgroundColor3 = if not open
-			then Theme.UI.levelLocked
-			elseif level == lastPlayed then Theme.UI.orange
-			elseif finished then Theme.UI.levelDone
-			else Theme.UI.slate
+		UI.paint(tile.button, if not open
+			then Theme.Button.locked
+			elseif level == lastPlayed then Theme.Button.orange
+			elseif finished then Theme.Button.done
+			else Theme.Button.slate)
 		tile.number.Text = tostring(level)
 		tile.number.Visible = open
 		tile.lock.Visible = not open
@@ -211,17 +211,17 @@ function LevelSelect.start(parent: Instance, choose: (level: LevelRegistry.Level
 	header(worlds, "CHOOSE A WORLD", back)
 	for index, info in WorldRegistry do
 		local open = built(index) > 0
-		local button = UI.button(worlds, "", 1, UDim2.fromOffset(CARD.X, CARD.Y), false)
+		local button = UI.button(worlds, "", 1, UDim2.fromOffset(CARD.X, CARD.Y), if open then Theme.Button.slate else Theme.Button.locked)
 		button.Name = `World{index}`
 		button.Active = open
-		button.BackgroundColor3 = if open then Theme.UI.slate else Theme.UI.levelLocked
 		button.Position = UDim2.fromOffset(PADDING + (index - 1) * (CARD.X + GAP), HEADER)
-		buildPreview(button, info, open)
-		local name = UI.label(button, info.name, 19, UDim2.new(1, -16, 0, 50), UDim2.fromOffset(8, 132))
+		local face = UI.face(button)
+		buildPreview(face, info, open)
+		local name = UI.label(face, info.name, 19, UDim2.new(1, -16, 0, 50), UDim2.fromOffset(8, 132))
 		name.Font = Theme.Font.heavy
 		name.TextWrapped = true
-		local levels = UI.label(button, "", 16, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 190))
-		local stars = UI.label(button, "", 18, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 218))
+		local levels = UI.label(face, "", 16, UDim2.new(1, 0, 0, 22), UDim2.fromOffset(0, 190))
+		local stars = UI.label(face, "", 18, UDim2.new(1, 0, 0, 24), UDim2.fromOffset(0, 218))
 		stars.TextColor3 = Theme.UI.yellow
 		cards[index] = { progress = levels, stars = stars }
 		button.Activated:Connect(function()
@@ -237,14 +237,16 @@ function LevelSelect.start(parent: Instance, choose: (level: LevelRegistry.Level
 	levelTitle, levelStars = header(grid, "", LevelSelect.showWorlds)
 	for index = 1, LEVELS_PER_WORLD do
 		local column, row = (index - 1) % COLUMNS, (index - 1) // COLUMNS
-		local button = UI.button(grid, "", 1, UDim2.fromOffset(TILE.X, TILE.Y), false)
+		local button = UI.button(grid, "", 1, UDim2.fromOffset(TILE.X, TILE.Y), Theme.Button.slate)
 		button.Position = UDim2.fromOffset(PADDING + column * (TILE.X + GAP), HEADER + row * (TILE.Y + GAP))
-		local number = UI.label(button, "", 34, UDim2.new(1, 0, 0, 38), UDim2.fromOffset(0, 6))
-		number.Font = Theme.Font.heavy
-		local name = UI.label(button, "", 14, UDim2.new(1, -8, 0, 20), UDim2.fromOffset(4, 46))
-		local stars = UI.stars(button, 24, UDim2.new(0.5, 0, 0, 72), Vector2.new(0.5, 0))
-		local detail = UI.label(button, "", 14, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 104))
-		local lock = padlock(button, UDim2.new(0.5, 0, 0, 26), 30)
+		local face = UI.face(button)
+		local number = UI.label(face, "", 34, UDim2.new(1, 0, 0, 38), UDim2.fromOffset(0, 6))
+		number.Font = Theme.Font.button
+		UI.outlineText(number, 3)
+		local name = UI.label(face, "", 14, UDim2.new(1, -8, 0, 20), UDim2.fromOffset(4, 46))
+		local stars = UI.stars(face, 24, UDim2.new(0.5, 0, 0, 72), Vector2.new(0.5, 0))
+		local detail = UI.label(face, "", 14, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 104))
+		local lock = padlock(face, UDim2.new(0.5, 0, 0, 26), 30)
 		tiles[index] = { button = button, number = number, name = name, stars = stars, detail = detail, lock = lock }
 		button.Activated:Connect(function()
 			local level = LevelRegistry[(world - 1) * LEVELS_PER_WORLD + index]

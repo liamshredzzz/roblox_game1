@@ -56,6 +56,36 @@ local function buildTitle(stage: Frame)
 	titleWord(title, "RUSH", Theme.UI.yellow, 96, 62)
 end
 
+local drawIcon: { [string]: (icon: Frame) -> () } = {
+	GARAGE = function(icon) -- a wheel
+		UI.dot(icon, 0.5, 0.5, 1, Theme.UI.outline)
+		UI.dot(icon, 0.5, 0.5, 0.72, Theme.UI.cream)
+		for _, turn in { 0, 60, 120 } do
+			UI.bar(icon, 0.5, 0.5, 0.7, 0.09, turn, Theme.UI.outline)
+		end
+		UI.dot(icon, 0.5, 0.5, 0.28, Theme.UI.orange)
+	end,
+	LEADERBOARDS = function(icon) -- a podium
+		for index, height in { 0.55, 0.9, 0.38 } do
+			local step = UI.bar(icon, 0.17 + (index - 1) * 0.33, 0.95 - height / 2, 0.29, height, 0, if index == 2 then Theme.UI.yellow else Theme.UI.cream)
+			UI.round(step, UDim.new(0.2, 0))
+		end
+	end,
+	SETTINGS = function(icon) -- a cog
+		for _, turn in { 0, 45, 90, 135 } do
+			local teeth = UI.bar(icon, 0.5, 0.5, 1, 0.24, turn, Theme.UI.cream)
+			UI.round(teeth, UDim.new(0.25, 0))
+		end
+		UI.dot(icon, 0.5, 0.5, 0.74, Theme.UI.cream)
+		UI.dot(icon, 0.5, 0.5, 0.32, Theme.Button.blue.lip)
+	end,
+	SHOP = function(icon) -- a coin
+		UI.dot(icon, 0.5, 0.5, 1, Theme.UI.darkOrange)
+		UI.dot(icon, 0.5, 0.5, 0.84, Theme.UI.yellow)
+		UI.bar(icon, 0.5, 0.5, 0.14, 0.44, 0, Theme.UI.orange)
+	end,
+}
+
 -- A line at the bottom of the screen for a moment.
 function MainMenu.notify(text: string)
 	notices += 1
@@ -120,24 +150,23 @@ function MainMenu.start(parent: Instance, actions: Actions)
 	UI.fit(stage, STAGE.X * 1.7, STAGE.Y + 130, 1.4)
 	buildTitle(stage)
 
-	local shadow = UI.panel(stage, UDim2.fromOffset(320, 78), Theme.UI.darkOrange)
-	shadow.Position = UDim2.fromOffset(20, 164)
-	local start = UI.button(stage, "PLAY", 34, UDim2.fromOffset(320, 78), true)
-	start.Position = UDim2.fromOffset(20, 157)
-	local edge = start:FindFirstChildOfClass("UIStroke")
-	if edge then
-		edge.Color = Theme.UI.navy
-		TweenService:Create(edge, PULSE, { Color = Theme.UI.yellow }):Play()
-	end
+	local start = UI.button(stage, "PLAY", 42, UDim2.fromOffset(340, 86), Theme.Button.orange)
+	start.Position = UDim2.fromOffset(20, 152)
+	UI.triangle(UI.icon(UI.face(start), 46, UDim2.new(0.5, -88, 0.5, 0)), 0.5, 0.5, 1, 90, Theme.UI.white)
+	TweenService:Create(UI.edge(start), PULSE, { Color = Theme.UI.yellow }):Play()
 	start.Activated:Connect(function()
 		actions.play()
 	end)
 
 	for index, name in { "GARAGE", "LEADERBOARDS", "SETTINGS", "SHOP" } do
-		local small = name == "SHOP"
 		local column, row = (index - 1) % 2, (index - 1) // 2
-		local button = UI.button(stage, name, if small then 14 else 15, UDim2.fromOffset(if small then 104 else 154, 52), false)
-		button.Position = UDim2.fromOffset(20 + column * 166, 250 + row * 62)
+		local button = UI.button(stage, name, 16, UDim2.fromOffset(164, 54), Theme.Button.blue)
+		button.Position = UDim2.fromOffset(20 + column * 176, 252 + row * 66)
+		local label = UI.face(button):FindFirstChild("Label") :: TextLabel
+		label.Position = UDim2.fromOffset(42, 0)
+		label.Size = UDim2.new(1, -46, 1, 0)
+		label.TextXAlignment = Enum.TextXAlignment.Left
+		drawIcon[name](UI.icon(UI.face(button), 26, UDim2.new(0, 23, 0.5, 0)))
 		button.Activated:Connect(function()
 			if name == "GARAGE" then
 				actions.garage()

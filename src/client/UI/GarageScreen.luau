@@ -31,7 +31,6 @@ local coins: TextLabel
 local name: TextLabel
 local status: TextLabel
 local button: TextButton
-local buttonEdge: UIStroke
 local swatches: { Swatch } = {}
 local shown = 1
 local profile: Net.Profile
@@ -47,11 +46,9 @@ local function requirement(bike: BikeConfig.Bike): string
 end
 
 local function setButton(text: string, ready: boolean, run: (() -> ())?)
-	button.Text = text
+	UI.setText(button, text)
 	button.Active = run ~= nil
-	button.BackgroundColor3 = if ready then Theme.UI.orange else Theme.UI.levelLocked
-	button.TextColor3 = if ready then Theme.UI.cream else Theme.UI.muted
-	buttonEdge.Color = if ready then Theme.UI.darkOrange else Theme.UI.slate
+	UI.paint(button, if ready then Theme.Button.orange else Theme.Button.locked)
 	act = run
 end
 
@@ -85,7 +82,7 @@ local function describe()
 	coins.Text = tostring(profile.coins)
 	for index, swatch in swatches do
 		local other = BikeConfig[index]
-		swatch.edge.Color = if index == shown then Theme.UI.cream else Theme.UI.slate
+		swatch.edge.Color = if index == shown then Theme.UI.white else Theme.UI.outline
 		-- A tick for the one being ridden, a dot for others that are owned
 		swatch.mark.Text = if profile.bike == other.id then "✓" elseif Progress.ownsBike(profile, other) then "•" else ""
 	end
@@ -127,10 +124,10 @@ function GarageScreen.start(parent: Instance, newProfile: Net.Profile, newAction
 	gui.Enabled = false
 	local margin = Theme.Layout.margin
 
-	local back = UI.button(gui, "", 1, UDim2.fromOffset(56, 48), false)
+	local back = UI.button(gui, "", 1, UDim2.fromOffset(56, 52), Theme.Button.slate)
 	back.Name = "Back"
 	back.Position = UDim2.fromOffset(margin, margin)
-	UI.arrow(back, 0.46, 0.5, 0.42, -90, Theme.UI.cream)
+	UI.triangle(UI.icon(UI.face(back), 28, UDim2.new(0.5, -2, 0.5, 1)), 0.5, 0.5, 1, -90, Theme.UI.cream)
 	back.Activated:Connect(function()
 		actions.back()
 	end)
@@ -141,11 +138,11 @@ function GarageScreen.start(parent: Instance, newProfile: Net.Profile, newAction
 	coins = UI.counter(gui, true)
 
 	for _, side in { -1, 1 } do
-		local arrow = UI.button(gui, "", 1, UDim2.fromOffset(64, 76), false)
+		local arrow = UI.button(gui, "", 1, UDim2.fromOffset(68, 76), Theme.Button.blue)
 		arrow.Name = if side < 0 then "Previous" else "Next"
 		arrow.AnchorPoint = Vector2.new(0.5, 0.5)
 		arrow.Position = UDim2.fromScale(0.5 + side * 0.36, 0.38)
-		UI.arrow(arrow, 0.5, 0.5, 0.42, side * 90, Theme.UI.cream)
+		UI.triangle(UI.icon(UI.face(arrow), 40, UDim2.new(0.5, side * 3, 0.5, 1)), 0.5, 0.5, 1, side * 90, Theme.UI.white)
 		arrow.Activated:Connect(function()
 			choose(shown + side)
 		end)
@@ -165,10 +162,9 @@ function GarageScreen.start(parent: Instance, newProfile: Net.Profile, newAction
 	status = UI.label(panel, "", 17, UDim2.fromOffset(430, 24), UDim2.fromOffset(24, 54))
 	status.TextXAlignment = Enum.TextXAlignment.Left
 
-	button = UI.button(panel, "", 22, UDim2.fromOffset(220, 64), true)
+	button = UI.button(panel, "", 25, UDim2.fromOffset(220, 66), Theme.Button.orange)
 	button.Name = "Action"
 	button.Position = UDim2.fromOffset(PANEL.X - 244, 16)
-	buttonEdge = button:FindFirstChildOfClass("UIStroke") :: UIStroke
 	button.Activated:Connect(function()
 		local run = act
 		if run then
@@ -178,18 +174,17 @@ function GarageScreen.start(parent: Instance, newProfile: Net.Profile, newAction
 
 	local width = #BikeConfig * SWATCH + (#BikeConfig - 1) * SWATCH_GAP
 	for index, bike in BikeConfig do
-		local swatch = UI.button(panel, "", 1, UDim2.fromOffset(SWATCH, SWATCH), false)
+		local swatch = UI.button(panel, "", 1, UDim2.fromOffset(SWATCH, SWATCH + 4), { face = bike.paint.body, lip = bike.paint.shadow, text = Theme.UI.cream })
 		swatch.Name = `Bike{index}`
-		swatch.BackgroundColor3 = bike.paint.body
 		swatch.Position = UDim2.fromOffset((PANEL.X - width) / 2 + (index - 1) * (SWATCH + SWATCH_GAP), 104)
-		local stripe = UI.panel(swatch, UDim2.new(1, -16, 0, 8), bike.paint.highlight)
-		stripe.Position = UDim2.new(0, 8, 1, -14)
-		local mark = UI.label(swatch, "", 20, UDim2.new(1, 0, 0, 26), UDim2.fromOffset(0, 2))
+		local stripe = UI.panel(UI.face(swatch), UDim2.new(1, -16, 0, 7), bike.paint.highlight)
+		stripe.Position = UDim2.new(0, 8, 1, -12)
+		local mark = UI.label(UI.face(swatch), "", 20, UDim2.new(1, 0, 0, 26), UDim2.fromOffset(0, 2))
 		local edge = Instance.new("UIStroke")
 		edge.Color = Theme.UI.outline
 		edge.Thickness = 2
 		edge.Parent = mark
-		swatches[index] = { edge = swatch:FindFirstChildOfClass("UIStroke") :: UIStroke, mark = mark }
+		swatches[index] = { edge = UI.edge(swatch), mark = mark }
 		swatch.Activated:Connect(function()
 			choose(index)
 		end)

@@ -41,22 +41,13 @@ local hints = true
 local startHint = ""
 
 local function iconButton(parent: Instance, position: UDim2, anchor: Vector2, run: () -> ()): TextButton
-	local button = UI.button(parent, "", 1, UDim2.fromOffset(BUTTON, BUTTON), false)
+	local button = UI.button(parent, "", 1, UDim2.fromOffset(BUTTON, BUTTON), Theme.Button.slate)
 	button.AnchorPoint = anchor
 	button.Position = position
-	button.BackgroundColor3 = Theme.UI.navy
-	button.BackgroundTransparency = GLASS
 	button.Activated:Connect(function()
 		run()
 	end)
 	return button
-end
-
-local function outlineText(label: TextLabel)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Theme.UI.navy
-	stroke.Thickness = 2.5
-	stroke.Parent = label
 end
 
 local function buildHud(gui: ScreenGui, actions: Actions)
@@ -65,25 +56,18 @@ local function buildHud(gui: ScreenGui, actions: Actions)
 
 	local pause = iconButton(gui, UDim2.fromOffset(margin, margin), Vector2.zero, actions.pause)
 	pause.Name = "Pause"
-	UI.bar(pause, 0.37, 0.5, 0.13, 0.46, 0, Theme.UI.cream)
-	UI.bar(pause, 0.63, 0.5, 0.13, 0.46, 0, Theme.UI.cream)
+	local bars = UI.icon(UI.face(pause), 40, UDim2.fromScale(0.5, 0.52))
+	UI.bar(bars, 0.34, 0.5, 0.19, 0.6, 0, Theme.UI.cream)
+	UI.bar(bars, 0.66, 0.5, 0.19, 0.6, 0, Theme.UI.cream)
 
 	levelName = UI.label(gui, "", 18, UDim2.fromOffset(220, BUTTON), UDim2.fromOffset(margin + BUTTON + gap, margin))
 	levelName.TextXAlignment = Enum.TextXAlignment.Left
-	outlineText(levelName)
+	UI.outlineText(levelName, 2.5)
 
 	local again = iconButton(gui, UDim2.new(1, -margin, 0, margin), Vector2.new(1, 0), actions.retry)
 	again.Name = "Retry"
-	-- A ring with an arrowhead
-	local ring = Instance.new("Frame")
-	ring.AnchorPoint = Vector2.new(0.5, 0.5)
-	ring.Position = UDim2.fromScale(0.5, 0.52)
-	ring.Size = UDim2.fromScale(0.44, 0.44)
-	ring.BackgroundTransparency = 1
-	UI.round(ring, UDim.new(0.5, 0))
-	UI.outline(ring, Theme.UI.cream, 4)
-	ring.Parent = again
-	UI.arrow(again, 0.74, 0.36, 0.32, 140, Theme.UI.yellow)
+	local circle = UI.icon(UI.face(again), 40, UDim2.fromScale(0.5, 0.54))
+	UI.turnArrow(circle, 0.5, 0.5, 0.29, 0.13, -230, 50, Theme.UI.yellow)
 
 	local purse = UI.panel(gui, UDim2.fromOffset(78, 36), Theme.UI.navy, GLASS)
 	purse.AnchorPoint = Vector2.new(1, 0)
@@ -107,7 +91,7 @@ local function buildHud(gui: ScreenGui, actions: Actions)
 	progress = UI.panel(bar, UDim2.fromScale(0, 1), Theme.UI.yellow)
 
 	hint = UI.label(gui, "", 22, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 0, margin + 96))
-	outlineText(hint)
+	UI.outlineText(hint, 2.5)
 end
 
 local function buildPause(gui: ScreenGui, actions: Actions)
@@ -130,7 +114,7 @@ local function buildPause(gui: ScreenGui, actions: Actions)
 	do
 		-- RESUME across the top, and the rest two by two
 		local first = index == 1
-		local button = UI.button(card, option.text, if first then 22 else 15, UDim2.fromOffset(if first then 372 else 180, 54), first)
+		local button = UI.button(card, option.text, if first then 24 else 17, UDim2.fromOffset(if first then 372 else 180, 54), if first then Theme.Button.orange else Theme.Button.blue)
 		button.Position = UDim2.fromOffset(if first or index % 2 == 0 then 24 else 216, 82 + index // 2 * 64)
 		button.Activated:Connect(function()
 			option.run()

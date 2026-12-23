@@ -65,6 +65,12 @@ tests check all of this.
 **Every bike rides the same.** `BikeConfig` holds only colours and how to get each
 one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
 
+**Every button comes from `UIComponents.button`.** The button itself is an
+invisible touch area; what shows is its `Face`, sitting on a darker `Lip` that it
+sinks onto. Draw on `UI.face(button)`, change words with `UI.setText` and colours
+with `UI.paint` and a style from `Theme.Button`. Icons are drawn from frames, as
+there are no image assets.
+
 **Builders live with the client**, not in ServerStorage,
 because the server never builds a level.
 
