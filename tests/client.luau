@@ -69,7 +69,9 @@ local function button(text)
 	for _, panel in { settings, garage, menu, pausePanel, results, worlds, levels } do
 		if (if panel == menu or panel == garage then panel.Enabled else panel.Visible) then
 			for _, item in panel:GetDescendants() do
-				if item:IsA("TextButton") and (item.Text == text or item.Name == text) then
+				local face = item:IsA("TextButton") and item:FindFirstChild("Face")
+				local label = face and face:FindFirstChild("Label")
+				if item:IsA("TextButton") and (item.Name == text or label and label.Text == text) then
 					fake.signalOf(item, "Activated"):Fire()
 					return
 				end
@@ -153,6 +155,37 @@ test("two thumbs work together, and letting go stops", function()
 	assert(ride.progress > 0.005 and ride.time > 0.9, "did not move")
 	go()
 	assert(not input.read().throttle, "throttle stuck")
+end)
+
+test("a held button sinks, and comes back up", function()
+	local face = pads:FindFirstChild("GO"):FindFirstChild("Face")
+	frames(1 / 60)
+	local up = face.Position.Y.Scale
+	local go = touch("GO")
+	frames(1 / 60)
+	assert(face.Position.Y.Scale > up, "did not sink")
+	go()
+	frames(1 / 60)
+	assert(face.Position.Y.Scale == up, "stuck down")
+end)
+
+test("the riding buttons fit on a phone and a tablet", function()
+	local camera = fake.camera
+	local usual = camera.ViewportSize
+	local Vector2 = require("@lune/roblox").Vector2
+	for _, view in { Vector2.new(568, 320), Vector2.new(740, 360), Vector2.new(1024, 768), Vector2.new(1366, 1024) } do
+		camera.ViewportSize = view
+		fake.signalOf(camera, "ViewportSize"):Fire()
+		local across = 0
+		for _, name in { "LEAN BACK", "LEAN FWD", "BRAKE", "GO" } do
+			local size = pads:FindFirstChild(name).Size.X.Offset
+			assert(size >= 60, `{name} is only {size} wide`)
+			across += size
+		end
+		assert(across < view.X * 0.7, `they cover {across} of {view.X}`)
+	end
+	camera.ViewportSize = usual
+	fake.signalOf(camera, "ViewportSize"):Fire()
 end)
 
 test("losing focus lets go of everything", function()

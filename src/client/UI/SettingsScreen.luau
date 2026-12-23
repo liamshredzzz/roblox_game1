@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Settings = require(ReplicatedStorage.Shared.Rules.Settings)
+local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UI = require(script.Parent.UIComponents)
 
@@ -86,16 +87,36 @@ local function slider(line: Frame, get: () -> number, set: (number) -> ())
 end
 
 local function switch(line: Frame, get: () -> boolean, set: (boolean) -> ())
-	local button = UI.button(line, "", 16, UDim2.fromOffset(92, 46), false)
+	local button = Instance.new("TextButton")
 	button.Name = "Switch"
 	button.AnchorPoint = Vector2.new(1, 0.5)
+	button.AutoButtonColor = false
+	button.BackgroundTransparency = 1
 	button.Position = UDim2.fromScale(1, 0.5)
+	button.Size = UDim2.fromOffset(92, 48)
+	button.Text = ""
+	button.Parent = line
+	local track = UI.panel(button, UDim2.new(1, 0, 0, 40))
+	track.AnchorPoint = Vector2.new(0, 0.5)
+	track.Position = UDim2.fromScale(0, 0.5)
+	UI.round(track, UDim.new(0.5, 0))
+	UI.outline(track, Theme.UI.outline)
+	local word = UI.label(track, "", 17, UDim2.new(1, -38, 1, 0), UDim2.new())
+	word.Font = Theme.Font.button
+	local knob = UI.panel(track, UDim2.fromOffset(32, 32), Theme.UI.cream)
+	knob.AnchorPoint = Vector2.new(0.5, 0.5)
+	UI.round(knob, UDim.new(0.5, 0))
+	UI.outline(knob, Theme.UI.outline, 2)
 	table.insert(redraw, function()
 		local on = get()
-		button.Text = if on then "✓ ON" else "OFF"
-		button.BackgroundColor3 = if on then Theme.UI.levelDone else Theme.UI.levelLocked
+		word.Text = if on then "ON" else "OFF"
+		word.TextColor3 = if on then Theme.UI.white else Theme.UI.muted
+		word.Position = UDim2.fromOffset(if on then 4 else 34, 0)
+		track.BackgroundColor3 = if on then Theme.Button.done.face else Theme.Button.locked.lip
+		knob.Position = UDim2.new(if on then 1 else 0, if on then -20 else 20, 0.5, 0)
 	end)
 	button.Activated:Connect(function()
+		SoundController.play("click")
 		set(not get())
 		changed()
 	end)
@@ -131,7 +152,7 @@ function SettingsScreen.start(parent: Instance, change: (Settings.Settings) -> (
 	title.Font = Theme.Font.heavy
 	title.TextColor3 = Theme.UI.yellow
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	local done = UI.button(card, "DONE", 18, UDim2.fromOffset(130, 48), true)
+	local done = UI.button(card, "DONE", 21, UDim2.fromOffset(130, 52), Theme.Button.orange)
 	done.Position = UDim2.fromOffset(CARD.X - 154, 16)
 	done.Activated:Connect(SettingsScreen.close)
 
@@ -150,12 +171,12 @@ function SettingsScreen.start(parent: Instance, change: (Settings.Settings) -> (
 	end, function(amount)
 		settings.engine = amount
 	end)
-	local size = UI.button(row(card, "Touch buttons", 1, 4), "", 16, UDim2.fromOffset(122, 46), false)
+	local size = UI.button(row(card, "Touch buttons", 1, 4), "", 18, UDim2.fromOffset(122, 50), Theme.Button.blue)
 	size.Name = "Size"
 	size.AnchorPoint = Vector2.new(1, 0.5)
 	size.Position = UDim2.fromScale(1, 0.5)
 	table.insert(redraw, function()
-		size.Text = SIZES[settings.controls]
+		UI.setText(size, SIZES[settings.controls])
 	end)
 	size.Activated:Connect(function()
 		settings.controls = settings.controls % #SIZES + 1

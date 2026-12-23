@@ -33,6 +33,7 @@ return table.freeze({
 		smallest = 66,
 		largest = 124,
 		screenShare = 0.155, -- of the screen's shorter side
+		goScale = 1.18, -- GO is held the most, so it is bigger
 		gap = 14,
 		sizes = table.freeze({ 0.82, 1, 1.2 }), -- small, medium, large
 		slideMargin = 26, -- how far a thumb may slip off a button and still hold it
