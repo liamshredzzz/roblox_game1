@@ -472,6 +472,11 @@ local function isClear(track: Track, place: number): boolean
 			return false
 		end
 	end
+	for _, roof in track.roofs do
+		if place > roof.points[1].x - 6 and place < roof.points[#roof.points].x + 6 then
+			return false
+		end
+	end
 	for _, checkpoint in track.checkpoints do
 		if math.abs(checkpoint.x + 2 - place) < 7 then
 			return false
@@ -482,7 +487,8 @@ local function isClear(track: Track, place: number): boolean
 			return false
 		end
 	end
-	return track.finish == nil or math.abs((track.finish :: Marker).x + 5 - place) > 12
+	local finish = track.finish
+	return finish == nil or place < finish.x - 8 or place > finish.x + 62
 end
 
 function DecorationBuilder.build(folder: Instance, track: Track, world: number, random: Random)

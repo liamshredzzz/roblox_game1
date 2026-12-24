@@ -33,11 +33,11 @@ local function add(track: TrackBuilder.Track, world: number, difficulty: number,
 	})
 end
 
-add(require(World1.Level01), 1, 1, 31, 46)
-add(require(World1.Level02), 1, 1, 35, 52)
-add(require(World1.Level03), 1, 2, 37, 57)
-add(require(World1.Level04), 1, 3, 50, 76)
-add(require(World1.Level05), 1, 3, 55, 85)
+add(require(World1.Level01), 1, 1, 27, 41)
+add(require(World1.Level02), 1, 1, 28, 42)
+add(require(World1.Level03), 1, 2, 33, 50)
+add(require(World1.Level04), 1, 3, 45, 68)
+add(require(World1.Level05), 1, 3, 47, 72)
 add(require(World1.Level06), 1, 3, 52, 78)
 add(require(World1.Level07), 1, 4, 58, 87)
 add(require(World1.Level08), 1, 3, 46, 69)

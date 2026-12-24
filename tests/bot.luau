@@ -11,7 +11,7 @@ local Sim = harness.shared("Physics/MotorcycleSimulation")
 local TrackBuilder = harness.shared("Levels/TrackBuilder")
 
 local CELL = 16
-local RIDEABLE = { plank = true, platform = true, cart = true, lift = true, carriage = true, gear = true, piston = true }
+local RIDEABLE = { plank = true, platform = true, cart = true, lift = true, carriage = true, gear = true, piston = true, seesaw = true, boat = true }
 
 -- Pieces of track and things to ride on, sorted by place, for each track once.
 local maps = {}
@@ -68,7 +68,7 @@ local function slopeAt(track, x, time, touched, below)
 	if time then
 		for _, item in map.movers[cell] or {} do
 			local obstacle = item.obstacle
-			local dx, dy = Motion.pose(obstacle.motion, time, touched[item.number])
+			local dx, dy, turn = Motion.pose(obstacle.motion, time, touched[item.number])
 			local localX = x - obstacle.x - dx
 			local points = obstacle.points
 			if obstacle.look == "gear" then
@@ -81,8 +81,13 @@ local function slopeAt(track, x, time, touched, below)
 				end
 				continue
 			end
+			local cos, sin = math.cos(turn), math.sin(turn)
 			for index = 1, #points - 1 do
 				local a, b = points[index], points[index + 1]
+				if turn ~= 0 then
+					a = { x = a.x * cos - a.y * sin, y = a.x * sin + a.y * cos }
+					b = { x = b.x * cos - b.y * sin, y = b.x * sin + b.y * cos }
+				end
 				if b.x <= a.x then
 					break -- the outline is clockwise, so the top comes first
 				end
@@ -166,7 +171,7 @@ local RETRY = 0.1
 function bot.needsPlan(track)
 	for _, obstacle in track.obstacles do
 		local kind = obstacle.motion.kind
-		if kind ~= "still" and kind ~= "collapse" then
+		if kind ~= "still" and kind ~= "collapse" and kind ~= "tip" and obstacle.look ~= "charge" then
 			return true
 		end
 	end

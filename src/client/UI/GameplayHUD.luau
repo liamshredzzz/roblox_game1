@@ -121,7 +121,7 @@ local function buildPause(gui: ScreenGui, actions: Actions)
 		end)
 	end
 
-	UI.label(card, `Phase 4 test, version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
+	UI.label(card, `Version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
 end
 
 function GameplayHUD.setLevel(newLevel: LevelRegistry.Level)
@@ -160,7 +160,7 @@ function GameplayHUD.start(parent: Instance, actions: Actions)
 	hud = UI.screen("HUD", 2, Enum.ScreenInsets.CoreUISafeInsets, parent)
 	buildHud(hud, actions)
 	startHint = if UserInputService.TouchEnabled
-		then "Hold GO to ride. Lean in the air to flip!"
+		then "Hold the right arrow to ride. Lean in the air to flip!"
 		else "W to go, S to brake, A and D to lean. R to retry, P to pause."
 
 	buildPause(UI.screen("PauseScreen", 5, Enum.ScreenInsets.None, parent), actions)

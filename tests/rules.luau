@@ -100,6 +100,14 @@ test("silly stunt counts are cut down", function()
 	assert(many.frontFlip + many.bigAir <= 28, "more stunts than fit in the ride")
 end)
 
+test("every landed flip takes half a second off, within reason", function()
+	local flips = { frontFlip = 1, backFlip = 2, doubleFlip = 1, wheelie = 3, bigAir = 2 }
+	local verdict = RunJudge.finish(ridden(25), claim(25, {}, flips), 125)
+	assert(verdict.time == 22.5, `took {verdict.time}`)
+	local cheat = RunJudge.finish(ridden(25), claim(25, {}, { doubleFlip = 900 }), 125)
+	assert(cheat.time >= 15 - 1e-6, `flipped the time down to {cheat.time}`)
+end)
+
 print("Rewards")
 
 local function award(who, time, pickups, stunts, number)

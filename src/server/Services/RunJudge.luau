@@ -11,6 +11,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local FlipBonus = require(ReplicatedStorage.Shared.Rules.FlipBonus)
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
@@ -32,7 +33,7 @@ export type Run = {
 }
 
 export type Verdict = {
-	time: number,
+	time: number, -- with the time won by flips taken off
 	pickups: number,
 	stunts: Net.StuntCounts,
 }
@@ -144,10 +145,11 @@ function RunJudge.finish(run: Run, claim: unknown, now: number): Verdict?
 	end
 	time = math.max(time, (finish.x - track.start.x) / FASTEST)
 
+	local stunts = countStunts((claim :: any).stunts, time)
 	return {
-		time = time,
+		time = time - FlipBonus.forRide(stunts, time),
 		pickups = countPickups(run, (claim :: any).coins),
-		stunts = countStunts((claim :: any).stunts, time),
+		stunts = stunts,
 	}
 end
 

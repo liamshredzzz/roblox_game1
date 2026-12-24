@@ -12,7 +12,7 @@ local config = GameConfig.Camera
 
 local CameraController = {}
 
-local lead = config.leadSlow
+local lead = 0
 local height = 0
 local zoom = 0
 local high = 0
@@ -27,11 +27,13 @@ local function approach(current: number, target: number, speed: number, dt: numb
 	return current + (target - current) * (1 - math.exp(-speed * dt))
 end
 
-local function baseDistance(camera: Camera): number
+-- How far away the camera is, and how much of the track it sees from there
+local function baseView(camera: Camera): (number, number)
 	local view = camera.ViewportSize
 	local aspect = if view.Y > 0 then view.X / view.Y else 16 / 9
 	local widthPerStud = 2 * math.tan(math.rad(config.fieldOfView) / 2) * aspect
-	return math.max(config.distance, config.visibleWidth / widthPerStud)
+	local distance = math.max(config.distance, config.visibleWidth / widthPerStud)
+	return distance, distance * widthPerStud
 end
 
 -- Behind a menu the bike rides on the right, clear of the buttons.
@@ -51,7 +53,11 @@ function CameraController.shake(strength: number)
 end
 
 local function usualLead(): number
-	return if menu then config.leadMenu else config.leadSlow
+	if menu then
+		return config.leadMenu
+	end
+	local _, width = baseView(Workspace.CurrentCamera)
+	return width * config.leadSlow
 end
 
 -- Jumps straight to the bike, for starts and restarts.
@@ -79,11 +85,13 @@ function CameraController.update(
 	local camera = Workspace.CurrentCamera
 	local pace = math.clamp(math.abs(vx) / PhysicsConfig.maxSpeed, 0, 1)
 
-	local targetLead = config.leadSlow + (config.leadFast - config.leadSlow) * pace
+	local distance, width = baseView(camera)
+
+	local targetLead = width * (config.leadSlow + (config.leadFast - config.leadSlow) * pace)
 	if menu then
 		targetLead = config.leadMenu
 	elseif vx < -4 then
-		targetLead = -config.leadSlow * 0.5
+		targetLead = 0
 	end
 	chased = approach(chased, if chaser and not menu then 1 else 0, config.chasedSpeed, dt)
 	below = approach(below, if chaser == "lava" and not menu then config.dropChased else 0, config.chasedSpeed, dt)
@@ -111,7 +119,7 @@ function CameraController.update(
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = config.fieldOfView
 	-- With no rotation a camera looks along -Z, which is straight at the track.
-	camera.CFrame = CFrame.new(cameraX + shakeX, cameraY + shakeY, baseDistance(camera) * (1 + config.zoomChased * chased + config.zoomOut * zoom + config.highZoom * high))
+	camera.CFrame = CFrame.new(cameraX + shakeX, cameraY + shakeY, distance * (1 + config.zoomChased * chased + config.zoomOut * zoom + config.highZoom * high))
 	return cameraX, cameraY
 end
 

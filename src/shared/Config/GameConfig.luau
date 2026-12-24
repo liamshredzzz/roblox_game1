@@ -7,10 +7,12 @@ return table.freeze({
 		fieldOfView = 35,
 		distance = 75,
 		-- Move back on narrow screens until this much of the track is visible.
-		visibleWidth = 80,
-		leadSlow = 8,
-		leadFast = 15,
-		leadMenu = -13,
+		visibleWidth = 84,
+		-- How far the bike is left of the middle, as a share of the view, so that
+		-- most of the screen shows what is coming. Half would be the very edge.
+		leadSlow = 0.24,
+		leadFast = 0.27,
+		leadMenu = -13, -- studs, as is leadChased
 		-- With something close behind, look back far enough to see it
 		leadChased = -3,
 		zoomChased = 0.32,

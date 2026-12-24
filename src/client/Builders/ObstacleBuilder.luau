@@ -17,7 +17,7 @@ local FRONT = 1.8
 local BACK = -11
 local MIDDLE = (FRONT + BACK) / 2
 local DEPTH = FRONT - BACK
-local NEAR = 90 -- studs either side of the camera that are kept up to date
+local NEAR = 110 -- studs either side of the camera that are kept up to date
 local GONE = 45 -- a collapsed plank is hidden after falling this far
 
 local SAW_TURN = 9 -- radians a second, for show
@@ -137,6 +137,39 @@ function draw.platform(folder: Instance, obstacle: Obstacle)
 			PartKit.blob(folder, Vector3.new(width * 0.26, 3, 4), CFrame.new(x, bottom - 1, FRONT - 2.4), Theme.UI.orange)
 		end
 	end
+end
+
+function draw.seesaw(folder: Instance, obstacle: Obstacle)
+	local left, right, bottom, top = extent(obstacle)
+	local width = right - left
+	PartKit.block(folder, Vector3.new(width, 0.6, DEPTH), CFrame.new(0, top - 0.3, MIDDLE), Theme.UI.muted)
+	PartKit.block(folder, Vector3.new(width - 0.4, top - bottom - 0.6, DEPTH - 0.6), CFrame.new(0, (top - 0.6 + bottom) / 2, MIDDLE), Theme.UI.slate)
+	-- Blocks of stone, and a bolt through the middle
+	local count = math.floor(width / 6)
+	for index = 1, count - 1 do
+		PartKit.block(folder, Vector3.new(0.3, top - bottom - 0.6, 0.2), CFrame.new(left + index * width / count, (top - 0.6 + bottom) / 2, FRONT - 0.25), Theme.UI.outline, PLAIN)
+	end
+	PartKit.disc(folder, 0.9, 0.5, Vector3.new(0, (top + bottom) / 2, FRONT - 0.1), Theme.UI.yellow, PLAIN)
+end
+
+function draw.boat(folder: Instance, obstacle: Obstacle)
+	local left, right = extent(obstacle)
+	local z, depth = MIDDLE, DEPTH - 1
+	PartKit.block(folder, Vector3.new(right - left, 0.7, DEPTH), CFrame.new(0, -0.35, MIDDLE), palette.wood)
+	-- A hull that narrows to a keel, with a stripe round it
+	PartKit.block(folder, Vector3.new(right - left - 1, 2.2, depth), CFrame.new(0, -1.8, z), Theme.UI.red)
+	PartKit.block(folder, Vector3.new(right - left - 0.6, 0.7, 0.3), CFrame.new(0, -2.3, FRONT - 0.4), Theme.UI.cream, PLAIN)
+	PartKit.block(folder, Vector3.new(right - left - 13, 5, depth), CFrame.new(0, -5.4, z), Theme.UI.navy)
+	for _, side in { left + 0.5, right - 0.5 } do
+		local inner = side - math.sign(side) * 6
+		PartKit.triangle(folder, Vector2.new(side, -2.9), Vector2.new(inner, -2.9), Vector2.new(inner, -7.9), z, depth, Theme.UI.navy)
+	end
+	-- A cabin and a mast, behind the riding line
+	PartKit.block(folder, Vector3.new(9, 6, 3), CFrame.new(left + 9, 3, BACK + 2), Theme.UI.cream)
+	PartKit.block(folder, Vector3.new(10.4, 0.8, 4), CFrame.new(left + 9, 6.3, BACK + 2), Theme.UI.red)
+	PartKit.disc(folder, 1.1, 0.4, Vector3.new(left + 9, 3.4, BACK + 3.6), Theme.UI.lightBlue, PLAIN)
+	PartKit.block(folder, Vector3.new(0.7, 18, 0.7), CFrame.new(2, 9, BACK + 2), palette.woodDark)
+	PartKit.triangle(folder, Vector2.new(2.6, 17.5), Vector2.new(2.6, 13.5), Vector2.new(8.5, 15.5), BACK + 2, 0.3, Theme.UI.orange)
 end
 
 function draw.lift(folder: Instance, obstacle: Obstacle)
@@ -371,6 +404,17 @@ function draw.tnt(folder: Instance, _: Obstacle)
 	PartKit.ball(folder, 0.6, Vector3.new(0.7, 3.6, z), Theme.UI.green, GLOW).Name = "Lamp"
 end
 
+-- A crate hung under a bridge
+function draw.charge(folder: Instance, _: Obstacle)
+	PartKit.block(folder, Vector3.new(4.4, 4.4, 4.4), CFrame.new(0, 0, -0.6) * CFrame.Angles(0, 0, 0.12), Theme.UI.red)
+	PartKit.block(folder, Vector3.new(4.7, 1.5, 4.7), CFrame.new(0, 0, -0.6) * CFrame.Angles(0, 0, 0.12), Theme.UI.cream)
+	for index = -1, 1 do
+		PartKit.block(folder, Vector3.new(0.4, 0.9, 0.2), CFrame.new(index * 1.2, index * 0.14, 1.85) * CFrame.Angles(0, 0, 0.12), Theme.UI.outline, PLAIN)
+	end
+	PartKit.block(folder, Vector3.new(0.3, 5, 0.3), CFrame.new(0, 3, -0.6), palette.woodDark, PLAIN)
+	PartKit.ball(folder, 0.6, Vector3.new(1.4, 2.8, 1.4), Theme.UI.green, GLOW).Name = "Lamp"
+end
+
 function draw.snowball(folder: Instance, _: Obstacle)
 	PartKit.ball(folder, 3, Vector3.zero, palette.turf)
 	for index = 0, 2 do
@@ -420,6 +464,20 @@ local function drawAround(folder: Instance, obstacle: Obstacle): { BasePart }
 				PartKit.block(folder, Vector3.new(1.4, 60, 1.4), CFrame.new(x, obstacle.y + bottom - 36, MIDDLE), palette.woodDark)
 			end
 		end
+	elseif obstacle.look == "seesaw" then
+		-- The trestle it tips on
+		for _, side in { -1, 1 } do
+			for _, z in { FRONT - 2, BACK + 2 } do
+				PartKit.rod(
+					folder,
+					0.6,
+					Vector3.new(obstacle.x, obstacle.y - 1, z),
+					Vector3.new(obstacle.x + side * 9, obstacle.y - 40, z),
+					palette.woodDark
+				)
+			end
+		end
+		PartKit.block(folder, Vector3.new(7.4, 0.9, DEPTH - 3), CFrame.new(obstacle.x, obstacle.y - 14, MIDDLE), palette.woodDark)
 	elseif obstacle.look == "wreckingBall" or obstacle.look == "bumper" then
 		PartKit.block(folder, Vector3.new(7, 1.2, 3), CFrame.new(obstacle.x, obstacle.y + 0.4, -3), palette.woodDark)
 		PartKit.disc(folder, 0.9, 2, Vector3.new(obstacle.x, obstacle.y, -0.8), Theme.UI.yellow)

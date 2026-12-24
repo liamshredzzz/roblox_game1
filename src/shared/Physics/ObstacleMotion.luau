@@ -25,7 +25,10 @@ export type Cross = { kind: "cross", period: number, phase: number? }
 -- Drives off when the rider is within `ahead` studs, and stops further along.
 export type Run = { kind: "run", ahead: number, speed: number, distance: number }
 
-export type Motion = Slide | Swing | Spin | Collapse | Still | Stamp | Drop | Blast | Cross | Run
+-- A seesaw: rests at `from` degrees, and tips over to `to` once it is ridden on.
+export type Tip = { kind: "tip", from: number, to: number, seconds: number }
+
+export type Motion = Slide | Swing | Spin | Collapse | Still | Stamp | Drop | Blast | Cross | Run | Tip
 
 local COLLAPSE_GRAVITY = 70
 local DROP_GRAVITY = 110
@@ -158,6 +161,13 @@ function ObstacleMotion.pose(motion: Motion, time: number, touchedAt: number?): 
 		local since = sinceCrossing(motion, time)
 		local y = if since < 0 then -26 * since else -26 * since - 40 * since * since
 		return 0, y, -5 * since, CROSS_DEPTH_SPEED * since
+	elseif motion.kind == "tip" then
+		local along = 0
+		if touchedAt then
+			local t = math.clamp((time - touchedAt) / motion.seconds, 0, 1)
+			along = t * t * (3 - 2 * t)
+		end
+		return 0, 0, math.rad(motion.from + (motion.to - motion.from) * along), 0
 	elseif motion.kind == "run" then
 		if touchedAt then
 			return runDistance(motion, math.max(0, time - touchedAt)), 0, 0, 0

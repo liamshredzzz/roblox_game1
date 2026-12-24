@@ -67,6 +67,14 @@ third of the ride, crashes anyone who only holds GO, and can be flipped all the
 way through. A landed flip gives a burst of speed, so flipping is the fast way. The
 tests check all of this.
 
+**Flips win time.** Each landed flip takes 0.5 seconds off the clock
+(`Rules/FlipBonus`), and a double takes a whole second. The device shows it at once;
+the server works it out again from the stunts it accepts.
+
+**The bike rides on the left of the screen**, about a quarter of the way in, so that
+most of the view is what is coming. `GameConfig.Camera` sets it as a share of the
+view, so it is the same on a phone and a tablet.
+
 **Every bike rides the same.** `BikeConfig` holds only colours and how to get each
 one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
 
@@ -121,6 +129,17 @@ The levels from 6 on are drawn with larger strokes. See `World2` for examples.
 	:rest("SIGN", 40)             -- a checkpoint and a run-up
 	:chase("boulder", 560, 44, 40) -- what follows the rider for the next 560
 	:over()                       -- the finish
+```
+
+Set pieces, for any level:
+
+```lua
+	:hanging(96, 8, 2, 4)         -- a sagging bridge 96 long, ending 2 higher, with 4
+	                              -- crates of dynamite under it; leave 80 after it
+	:seesaw(44, 14, 6)            -- a slab at 14 degrees that tips over when ridden on
+	:boat(34, 4, 56, 12, 4)       -- put after a kicker: a rocking deck to land on
+	:cave(34) ... :daylight()     -- rock closes over everything in between
+	:sawLoop(13)                  -- a loop with a blade in the middle; 12 or bigger
 ```
 
 Things in the way: `pad`, `wreckingBall`, `crusher`, `saw`, `falling`, `tnt`,

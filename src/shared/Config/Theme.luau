@@ -52,8 +52,9 @@ return table.freeze({
 
 	Checkpoint = table.freeze({
 		pole = hex("#44596C"),
-		inactive = hex("#FFF8E8"),
-		active = hex("#42CD78"),
+		box = hex("#17212D"),
+		off = hex("#2C3B4B"),
+		stop = hex("#E94E45"),
 		glow = hex("#54F2AC"),
 	}),
 
