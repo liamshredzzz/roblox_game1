@@ -40,7 +40,17 @@ graphic and the rider's matching gear. `BikeParts` and `RiderParts` hold the
 shapes, and `BikeBuilder` moves them. Every part moves every frame, so a test
 keeps a bike under 490 parts. The shapes are drawn at size 1, and `BikeBuilder`
 makes them `PhysicsConfig.size` times as big, which is also how big the bike is to
-the physics.
+the physics. The shape is that of a real motocross bike seen from the side: small
+open wheels far apart, a slim body high above them, and a small rider with a big
+helmet sitting toward the back.
+
+**Time runs at `PhysicsConfig.pace` in the simulation.** At 0.8, jumps hang and there
+is time to flip, yet every jump goes exactly as far, so the levels fit whatever the
+pace. `state.time` and the numbers in `PhysicsConfig` are in simulation seconds; the
+ride clock, star times and `tests/rider.luau` count real ones.
+
+**GO lifts the nose in the air** (`throttleLift`). A rider has to lean against it on
+any long jump, which is what makes holding GO alone end in a crash.
 
 **The shocks are the real suspension.** The simulation already squeezes a spring at
 each wheel; `BikeBuilder` draws the coils at whatever length that leaves. The springs
@@ -77,7 +87,7 @@ tests check all of this.
 (`Rules/FlipBonus`), and a double takes a whole second. The device shows it at once;
 the server works it out again from the stunts it accepts.
 
-**The bike rides on the left of the screen**, about a quarter of the way in, so that
+**The bike rides on the left of the screen**, about a fifth of the way in, so that
 most of the view is what is coming. `GameConfig.Camera` sets it as a share of the
 view, so it is the same on a phone and a tablet.
 
@@ -165,8 +175,8 @@ coin, and a clumsy one must be able to finish. `lune run tests/levels.luau 21 23
 tests only those levels. `lune run tests/ride.luau 3` prints how
 level 3 rides, which helps when choosing star times.
 
-A full-speed bike covers about 80 studs a second, so 30 seconds of riding is
-roughly 1,800 to 2,400 studs.
+A full-speed bike covers about 70 studs a second, and less over jumps, so 30
+seconds of riding is roughly 1,400 to 1,700 studs.
 
 ## Phases
 

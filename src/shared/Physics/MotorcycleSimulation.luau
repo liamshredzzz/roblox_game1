@@ -63,13 +63,14 @@ export type State = {
 	jumpTime: number,
 	stuckTime: number,
 	strandedTime: number,
+	strandedX: number,
 	wheelieTime: number,
 	sinceLaunch: number,
 	events: { Event },
 }
 
 local config = PhysicsConfig
-local STEP = 1 / (config.ticksPerSecond * config.substepsPerTick)
+local STEP = config.pace / (config.ticksPerSecond * config.substepsPerTick)
 local AIRBORNE_SECONDS = 0.05
 
 -- How hard a spring pushes back. It is soft at first, so that it can be seen
@@ -98,6 +99,7 @@ local REST_COMPRESSION = restCompression()
 local REST_HEIGHT = config.wheelRadius - config.wheelY - REST_COMPRESSION
 
 local BOULDER_RADIUS = 6
+local STRANDED_REACH = 5
 
 local MotorcycleSimulation = {
 	TICK = 1 / config.ticksPerSecond,
@@ -136,6 +138,7 @@ function MotorcycleSimulation.spawn(geometry: Geometry, x: number, groundY: numb
 		jumpTime = 0,
 		stuckTime = 0,
 		strandedTime = 0,
+		strandedX = x,
 		wheelieTime = 0,
 		sinceLaunch = 1,
 		events = {},
@@ -365,11 +368,15 @@ local function stepBody(state: State, geometry: Geometry): (boolean, boolean)
 	return touching, riderTouching
 end
 
-local function stepLean(state: State, lean: number, airborne: boolean)
+local function stepLean(state: State, lean: number, throttle: boolean, airborne: boolean)
 	-- Leaning forward turns the bike clockwise, which is negative.
 	local direction = -lean
 	if airborne then
 		local target = direction * config.airSpinSpeed
+		-- The spinning rear wheel lifts the nose, so holding GO alone ends badly.
+		if lean == 0 and throttle and state.airTime > config.throttleLiftDelay then
+			target = config.throttleLift
+		end
 		local rate = if lean == 0 then config.airSpinDamping else config.airSpinAcceleration
 		state.spin += math.clamp(target - state.spin, -rate * STEP, rate * STEP)
 	else
@@ -477,7 +484,7 @@ local function stepChases(state: State, geometry: Geometry)
 			state.chases[index] = nil
 			continue
 		end
-		local tick = 1 / config.ticksPerSecond
+		local tick = config.pace / config.ticksPerSecond
 		-- Going round a loop gets the rider no further, so the chase holds off.
 		for _, loop in geometry.loops do
 			if math.abs(state.x - loop.x) < loop.radius + 5 then
@@ -528,23 +535,25 @@ function MotorcycleSimulation.tick(state: State, geometry: Geometry, input: Inpu
 
 		local grounded = state.rear.grounded or state.front.grounded or touching
 		trackJump(state, grounded, fallSpeed)
-		stepLean(state, lean, state.airTime > AIRBORNE_SECONDS)
+		stepLean(state, lean, input.throttle and not state.crashed, state.airTime > AIRBORNE_SECONDS)
 
 		state.x += state.vx * STEP
 		state.y += state.vy * STEP
 		state.angle += state.spin * STEP
 
-		-- Full throttle and going nowhere: wedged against a wall or across a gap, or
-		-- hanging from an edge with the driven wheel in thin air, perhaps the edge of
-		-- something that moves. Letting go for a moment does not start the count again.
-		local driving = state.rear.grounded and math.abs(state.vx) > 1
-		if driving or state.airTime > 0.3 then
+		-- On the throttle and getting nowhere: wedged against a wall or across a gap,
+		-- or hanging from the edge of something that moves. Rocking back and forth on
+		-- the spot does not start the count again, but waiting winds it down.
+		if math.abs(state.x - state.strandedX) > STRANDED_REACH or state.airTime > 0.3 then
+			state.strandedX = state.x
 			state.strandedTime = 0
 		elseif input.throttle and grounded then
 			state.strandedTime += STEP
 			if state.strandedTime > config.strandedSeconds then
 				crash(state, "stuck", 0)
 			end
+		else
+			state.strandedTime = math.max(0, state.strandedTime - STEP * 0.5)
 		end
 
 		if riderTouching then

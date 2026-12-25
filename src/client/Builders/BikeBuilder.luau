@@ -17,30 +17,30 @@ local RiderParts = require(script.Parent.RiderParts)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 
 local SIZE = PhysicsConfig.size
-local HIP = Vector3.new(-0.75, 1.12, 0)
-local HAND = Vector3.new(1.08, 1.6, 0)
-local FOOT = Vector3.new(0.05, -0.72, 0)
-local TORSO = 1.4
-local HEAD_REACH = 0.85
-local ARM = 0.88
-local LEG = 1.15
-local SIDE = 0.5 -- how far arms and legs sit from the middle
+local HIP = Vector3.new(-1.32, 1.66, 0)
+local HAND = Vector3.new(0.58, 2.14, 0)
+local FOOT = Vector3.new(-0.55, -0.14, 0)
+local TORSO = 1.0
+local HEAD_REACH = 0.9
+local ARM = 0.82
+local LEG = 1.04
+local SIDE = 0.42 -- how far arms and legs sit from the middle
 local FAR_SHADE = 0.35 -- how much darker the far arm and leg are, to tell them apart
-local RIDER_CENTRE = CFrame.new(-0.2, 1.6, 0)
+local RIDER_CENTRE = CFrame.new(PhysicsConfig.riderX, PhysicsConfig.riderY, 0)
 
 -- Suspension. The front has a sprung fork on each side; the back has a swinging
 -- arm on each side and a coil spring that stands on it.
-local FORK_TOP = Vector3.new(1.26, 1.52, 0)
-local FORK_TUBE = 1
-local FORK_LEG = 0.78
-local ARM_PIVOT = Vector3.new(-0.5, -0.45, 0)
-local ARM_LENGTH = 1.6
-local SHOCK_TOP = Vector3.new(-0.62, 0.62, 0)
-local SHOCK_FOOT = 0.7 -- how far along the arm it stands
+local FORK_TOP = Vector3.new(0.84, 1.98, 0)
+local FORK_TUBE = 1.4
+local FORK_LEG = 1.05
+local ARM_PIVOT = Vector3.new(-0.86, -0.32, 0)
+local ARM_LENGTH = 1.72
+local SHOCK_TOP = Vector3.new(-1.08, 0.72, 0)
+local SHOCK_FOOT = 0.45 -- how far along the arm it stands
 local REAR_HOME = Vector3.new(-PhysicsConfig.wheelX, PhysicsConfig.wheelY, 0) / SIZE
 local FRONT_HOME = Vector3.new(PhysicsConfig.wheelX, PhysicsConfig.wheelY, 0) / SIZE
 local LOOSE = 1.3 -- a wheel this far from its place has come off
-local FRONT_SPROCKET = Vector3.new(-0.38, -0.28, 0)
+local FRONT_SPROCKET = Vector3.new(-0.86, -0.3, 0)
 local CHAIN = 1.72
 
 export type RiderPose = {
@@ -145,10 +145,10 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 	local function link(radius: number, length: number, color: Color3): BasePart
 		return PartKit.rod(model, radius, Vector3.zero, Vector3.new(length, 0, 0), color)
 	end
-	local forks = { link(0.16, FORK_LEG, colors.shadow), link(0.16, FORK_LEG, colors.shadow) }
-	local forkTubes = { link(0.15, FORK_TUBE, colors.fork), link(0.15, FORK_TUBE, colors.fork) }
-	local swingarms = { link(0.15, ARM_LENGTH, colors.frame), link(0.15, ARM_LENGTH, colors.frame) }
-	local chain = { link(0.05, CHAIN, colors.engine), link(0.05, CHAIN, colors.engine) }
+	local forks = { link(0.115, FORK_LEG, colors.shadow), link(0.115, FORK_LEG, colors.shadow) }
+	local forkTubes = { link(0.095, FORK_TUBE, colors.rim), link(0.095, FORK_TUBE, colors.rim) }
+	local swingarms = { link(0.115, ARM_LENGTH, colors.rim), link(0.115, ARM_LENGTH, colors.rim) }
+	local chain = { link(0.03, CHAIN, colors.outline), link(0.03, CHAIN, colors.outline) }
 
 	-- A coil spring round a shiny rod. The coils spread out over whatever length
 	-- there is, so it can be seen being squeezed.
@@ -161,10 +161,10 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 		return { rod = link(radius * 0.45, longest, colors.rim), coils = made }
 	end
 	-- Only on the near side, which hides the far one
-	local forkSpring = spring(0.21, 5, 0.95)
-	local shock = spring(0.24, 7, 1.15)
-	local shockBody = link(0.18, 0.5, colors.body)
-	local shockFoot = link(0.2, 0.16, colors.hub)
+	local forkSpring = spring(0.15, 6, 1.1)
+	local shock = spring(0.17, 6, 1.15)
+	local shockBody = link(0.13, 0.36, colors.hub)
+	local shockFoot = link(0.14, 0.12, colors.hub)
 
 	-- Rider
 	local torso = group(function(holder)
@@ -208,14 +208,14 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 			local part = PartKit.rod(model, radius, Vector3.zero, Vector3.new(width, 0, 0), color)
 			table.insert(to.bands, { part = part, lower = lower, at = at })
 		end
-		local arm = limb(ARM, 0.21, wear.jersey, wear.jersey)
-		band(arm, false, 0.55, 0.225, 0.16, wear.jerseyAccent)
+		local arm = limb(ARM, 0.16, wear.jersey, wear.jersey)
+		band(arm, true, 0.45, 0.16, 0.34, wear.jerseyAccent)
 		arm.tip = group(function(holder)
 			RiderParts.glove(holder, wear)
 		end)
-		local leg = limb(LEG, 0.27, wear.pants, wear.boots)
-		band(leg, true, 0.24, 0.29, 0.12, wear.helmetAccent)
-		band(leg, true, 0.5, 0.265, 0.08, wear.helmetAccent)
+		local leg = limb(LEG, 0.21, wear.pants, wear.boots)
+		band(leg, true, 0.1, 0.225, 0.3, wear.helmetAccent)
+		band(leg, true, 0.72, 0.21, 0.4, wear.helmetAccent)
 		leg.tip = group(function(holder)
 			RiderParts.boot(holder, wear)
 		end)
@@ -290,7 +290,7 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 		end
 		follow(caliper, root * CFrame.new(frontAxle))
 
-		for index, side in { 0.44, -0.44 } do
+		for index, side in { 0.33, -0.33 } do
 			local z = Vector3.new(0, 0, side)
 			-- The lower fork leg stays with the wheel and the tube with the body, and
 			-- a spring fills the space between them.
@@ -304,22 +304,22 @@ function BikeBuilder.build(parent: Instance, paint: BikeConfig.Paint): Bike
 			place(swingarms[index], root * PartKit.between(hub, pivot))
 			if side > 0 then
 				placeSpring(forkSpring, root, tubeEnd, legEnd)
-				local out = Vector3.new(0, 0, side * 1.45)
+				local out = Vector3.new(0, 0, side * 0.4)
 				local head, foot = SHOCK_TOP + out, ARM_PIVOT:Lerp(rearAxle, SHOCK_FOOT) + out
 				local along = (foot - head).Unit
-				place(shockBody, root * PartKit.between(head, head + along * 0.5))
-				place(shockFoot, root * PartKit.between(foot - along * 0.16, foot))
-				placeSpring(shock, root, head + along * 0.28, foot - along * 0.12)
+				place(shockBody, root * PartKit.between(head, head + along * 0.36))
+				place(shockFoot, root * PartKit.between(foot - along * 0.12, foot))
+				placeSpring(shock, root, head + along * 0.2, foot - along * 0.08)
 			end
 		end
 		for index, side in { 1, -1 } do
-			local from = FRONT_SPROCKET + Vector3.new(0, 0.18 * side, 0.46)
-			place(chain[index], root * PartKit.between(from, rearAxle + Vector3.new(0, 0.42 * side, 0.46)))
+			local from = FRONT_SPROCKET + Vector3.new(0, 0.1 * side, 0.36)
+			place(chain[index], root * PartKit.between(from, rearAxle + Vector3.new(0, 0.24 * side, 0.36)))
 		end
 
 		local base = if pose.thrown then small(pose.thrown) else root * RIDER_CENTRE
 		base *= RIDER_CENTRE:Inverse()
-		local back = CFrame.new(HIP) * CFrame.Angles(0, 0, -0.42 + pose.lean)
+		local back = CFrame.new(HIP) * CFrame.Angles(0, 0, -0.44 + pose.lean)
 		local shoulder = (back * CFrame.new(0, TORSO, 0)).Position
 		follow(torso, base * back)
 		follow(head, base * CFrame.new(shoulder) * CFrame.Angles(0, 0, -0.45 + pose.lean * 0.6) * CFrame.new(0, HEAD_REACH, 0) * CFrame.Angles(0, 0, 0.45 - pose.lean * 0.5))

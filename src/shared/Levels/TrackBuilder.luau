@@ -18,7 +18,7 @@ local FALL_REACH = 70
 local FALL_CELL = 20
 local ROOF_THICKNESS = 60
 -- From the ground to the top of the helmet
-local RIDER_REACH = 5.85 * PhysicsConfig.size
+local RIDER_REACH = 6 * PhysicsConfig.size
 
 -- ice and belt look like ground and boardwalk, but slip and carry the bike along.
 -- hanging is a sagging bridge of planks on chains.
@@ -284,10 +284,13 @@ export type Ferry = {
 	style: Style?,
 }
 
+-- Longer at each end than asked for, so that the bike does not stand across the gap
+local FERRY_SPARE = 2.5
+
 -- A jump on to something that moves, and off the end of it on to level ground.
 function TrackBuilder.ferry(self: TrackBuilder, ferry: Ferry): TrackBuilder
 	takeOff(self, ferry.degrees)
-	self:platform(ferry.reach + ferry.length / 2, -ferry.drop, ferry.length, ferry.motion, ferry.look)
+	self:platform(ferry.reach + ferry.length / 2, -ferry.drop, ferry.length + 2 * FERRY_SPARE, ferry.motion, ferry.look)
 	return self:gap(ferry.reach + ferry.length + ferry.after, -(ferry.drop + ferry.down), ferry.style):straight(30)
 end
 
@@ -692,7 +695,7 @@ end
 
 -- A turning wheel in a gap, to ride over the top of. A negative period turns its
 -- top forward.
-function TrackBuilder.gear(self: TrackBuilder, radius: number, period: number): TrackBuilder
+function TrackBuilder.gear(self: TrackBuilder, radius: number, period: number, phase: number?): TrackBuilder
 	-- The wheel stands a little proud of the ground where it meets it.
 	local half = radius * 0.62
 	local rise = radius - math.sqrt(radius * radius - half * half)
@@ -701,7 +704,7 @@ function TrackBuilder.gear(self: TrackBuilder, radius: number, period: number): 
 		x = self.x + half,
 		y = self.y + rise - radius,
 		points = round(radius, 36),
-		motion = { kind = "spin", period = period },
+		motion = { kind = "spin", period = period, phase = phase or 0 },
 	})
 	return self:gap(half * 2, 0)
 end

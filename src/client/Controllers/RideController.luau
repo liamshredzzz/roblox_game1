@@ -137,8 +137,8 @@ end
 local function throwRider()
 	local cos, sin = math.cos(state.angle), math.sin(state.angle)
 	thrown = {
-		x = state.x + SIZE * (-0.2 * cos - 1.6 * sin),
-		y = state.y + SIZE * (-0.2 * sin + 1.6 * cos),
+		x = state.x + SIZE * (PhysicsConfig.riderX * cos - PhysicsConfig.riderY * sin),
+		y = state.y + SIZE * (PhysicsConfig.riderX * sin + PhysicsConfig.riderY * cos),
 		angle = state.angle,
 		vx = math.clamp(state.vx * 0.6, -35, 35),
 		vy = math.max(state.vy * 0.3, 0) + 24,
@@ -398,10 +398,10 @@ function RideController.update(dt: number)
 
 		if state.crashed then
 			if thrown then
-				moveLoose(thrown, math.min(dt, 1 / 30))
+				moveLoose(thrown, math.min(dt, 1 / 30) * PhysicsConfig.pace)
 			end
 			for _, wheel in wheels do
-				moveLoose(wheel, math.min(dt, 1 / 30))
+				moveLoose(wheel, math.min(dt, 1 / 30) * PhysicsConfig.pace)
 			end
 			sinceCrash += dt
 			if sinceCrash >= GameConfig.Ride.restartSeconds and (autoRestart or ride.demo or ride.finished) then

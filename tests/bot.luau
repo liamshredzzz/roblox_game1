@@ -133,7 +133,7 @@ function bot.input(track, state, options)
 		if options.flips then
 			if not state.plan then
 				-- Backward turns that fit, with time to spare for the landing
-				local fit = math.floor(((left - 0.35) * config.airSpinSpeed - error) / (2 * math.pi))
+				local fit = math.floor(((left - 0.25 - config.airSpinSpeed / config.airSpinAcceleration) * config.airSpinSpeed - error) / (2 * math.pi))
 				state.plan = math.clamp(fit, 0, options.flips)
 				state.goal = state.angle + error + 2 * math.pi * state.plan
 			end
@@ -141,7 +141,9 @@ function bot.input(track, state, options)
 				error = state.goal - state.angle
 			end
 		end
-		local want = error * 6 - state.spin
+		-- As fast as can still be stopped in time
+		local most = math.sqrt(1.5 * config.airSpinAcceleration * math.abs(error))
+		local want = math.clamp(error * 6, -most, most) - state.spin
 		if want > 0.6 then
 			input.lean = -1
 		elseif want < -0.6 then
@@ -163,7 +165,8 @@ end
 
 -- Looking ahead ----------------------------------------------------------------
 
-local LOOK = 3.2 -- seconds
+local STEP = config.pace / 60
+local LOOK = 3.2 -- simulation seconds, like every time here
 local AGAIN = 0.8 -- seconds until a clear way ahead is checked again
 local RETRY = 0.1
 
@@ -200,15 +203,15 @@ end
 -- last value says whether the bike is still getting somewhere.
 local function lasts(track, geometry, state, options, choice, seconds)
 	local copy = copyState(state)
-	for tick = 1, LOOK * 60 do
+	for tick = 1, LOOK / STEP do
 		local input = bot.input(track, copy, options)
-		if tick <= seconds * 60 then
+		if tick * STEP <= seconds then
 			pedal(input, copy, choice)
 		end
 		Sim.tick(copy, geometry, input)
 		table.clear(copy.events)
 		if copy.crashed or copy.y < TrackBuilder.fallHeight(track, copy.x) then
-			return tick / 60
+			return tick * STEP
 		end
 		if track.finish and copy.x > track.finish.x then
 			break

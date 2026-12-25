@@ -10,8 +10,8 @@ return table.freeze({
 		visibleWidth = 84,
 		-- How far the bike is left of the middle, as a share of the view, so that
 		-- most of the screen shows what is coming. Half would be the very edge.
-		leadSlow = 0.24,
-		leadFast = 0.27,
+		leadSlow = 0.32,
+		leadFast = 0.34,
 		leadMenu = -13, -- studs, as is leadChased
 		-- With something close behind, look back far enough to see it
 		leadChased = -3,
@@ -21,11 +21,11 @@ return table.freeze({
 		height = 4.5,
 		followSpeed = 8, -- how quickly it catches up vertically
 		leadSpeed = 2.5,
-		zoomOut = 0.16, -- extra distance at top speed or in a big jump
+		zoomOut = 0.24, -- extra distance at top speed or in a big jump
 		zoomSpeed = 1.8,
 		-- High above the track, back away and look down enough to see the landing
-		highStart = 14, -- studs above the track
-		highZoom = 0.016, -- extra distance for each stud above that
+		highStart = 9, -- studs above the track
+		highZoom = 0.022, -- extra distance for each stud above that
 		highZoomMost = 0.75,
 		highDrop = 0.22, -- how far to look down for each stud above that
 		shakeSize = 0.7, -- studs, at the first moment of a crash
