@@ -37,6 +37,12 @@ local function faded(color: Color3, amount: number): Color3
 	return color:Lerp(palette.skyBottom, amount)
 end
 
+-- The nearest layer stands dark against the ones behind it, which makes the track
+-- in front of it easy to read.
+local function silhouette(color: Color3): Color3
+	return color:Lerp(Theme.UI.outline, 0.66)
+end
+
 local function buildSky(folder: Instance): Part
 	local sky = PartKit.block(folder, Vector3.new(1140, 620, 1), CFrame.new(0, 0, -SKY_DISTANCE), palette.skyBottom, FAR)
 	sky.Name = "Sky"
@@ -96,15 +102,18 @@ local function buildIsland(folder: Instance, x: number, sea: number, z: number, 
 end
 
 -- A hill rising out of the sea to a given height
-local function buildHill(folder: Instance, x: number, base: number, top: number, z: number, fade: number, random: Random)
+local function buildHill(folder: Instance, x: number, base: number, top: number, z: number, fade: number, random: Random, near: boolean?)
+	local function paint(color: Color3): Color3
+		return if near then silhouette(color) else faded(color, fade)
+	end
 	local height = (top - base) * 2 -- the lower half is under water
 	local width = math.max(random:NextNumber(75, 125), height * random:NextNumber(1, 1.25))
-	PartKit.blob(folder, Vector3.new(width, height, 50), CFrame.new(x, base, z), faded(palette.turfShadow, fade), FAR)
+	PartKit.blob(folder, Vector3.new(width, height, 50), CFrame.new(x, base, z), paint(palette.turfShadow), FAR)
 	PartKit.blob(
 		folder,
 		Vector3.new(width * 0.72, height * 0.82, 50),
 		CFrame.new(x - width * 0.34, base, z + 8),
-		faded(palette.turf, fade),
+		paint(palette.turf),
 		FAR
 	)
 	-- A few round trees along the ridge
@@ -113,8 +122,8 @@ local function buildHill(folder: Instance, x: number, base: number, top: number,
 		local ridge = height / 2 * math.sqrt(1 - (across * 2) ^ 2)
 		local size = random:NextNumber(6, 9)
 		local place = Vector3.new(x + across * width, base + ridge + size * 0.4, z + 2)
-		PartKit.block(folder, Vector3.new(1.2, size, 1.2), CFrame.new(place - Vector3.new(0, size * 0.4, 0)), faded(palette.woodDark, fade), FAR)
-		PartKit.blob(folder, Vector3.new(size, size * 0.95, size), CFrame.new(place), faded(palette.plant, fade), FAR)
+		PartKit.block(folder, Vector3.new(1.2, size, 1.2), CFrame.new(place - Vector3.new(0, size * 0.4, 0)), paint(palette.woodDark), FAR)
+		PartKit.blob(folder, Vector3.new(size, size * 0.95, size), CFrame.new(place), paint(palette.plant), FAR)
 	end
 end
 
@@ -237,7 +246,7 @@ scenes[1] = function(scene: Scene): { Follow }
 	end)
 	along(scene, 100, 110, 190, function(x: number, height: number)
 		local top = height + random:NextNumber(-7, 3)
-		buildHill(folder, x, math.max(scene.floor, top - HILL_DEPTH), top, random:NextNumber(-95, -80), 0.2, random)
+		buildHill(folder, x, math.max(scene.floor, top - HILL_DEPTH), top, random:NextNumber(-95, -80), 0, random, true)
 	end)
 	local sails = { Theme.UI.orange, Theme.UI.red, Theme.UI.yellow }
 	local boats = 0
@@ -253,12 +262,12 @@ scenes[1] = function(scene: Scene): { Follow }
 end
 
 -- A flat-topped rock in stripes, wider toward the bottom
-local function buildMesa(folder: Instance, x: number, top: number, width: number, z: number, fade: number)
+local function buildMesa(folder: Instance, x: number, top: number, width: number, z: number, fade: number?)
 	local y = top
 	for layer = 0, 5 do
 		local height = if layer == 0 then 7 elseif layer == 5 then 90 else 15
-		local color = if layer == 0 then palette.turfHighlight elseif layer % 2 == 1 then palette.earth else palette.stone
-		PartKit.block(folder, Vector3.new(width + layer * width * 0.09, height, 40), CFrame.new(x, y - height / 2, z - layer * 0.2), faded(color, fade), FAR)
+		local color = if layer == 0 and fade then palette.turfHighlight elseif layer == 0 then palette.stone elseif layer % 2 == 1 then palette.earth else palette.stone
+		PartKit.block(folder, Vector3.new(width + layer * width * 0.09, height, 40), CFrame.new(x, y - height / 2, z - layer * 0.2), if fade then faded(color, fade) else silhouette(color), FAR)
 		y -= height
 	end
 end
@@ -274,7 +283,7 @@ scenes[2] = function(scene: Scene): { Follow }
 		buildMesa(folder, x, height + random:NextNumber(0, 34), random:NextNumber(45, 90), random:NextNumber(-220, -180), 0.42)
 	end)
 	along(scene, 120, 120, 230, function(x: number, height: number)
-		buildMesa(folder, x, height + random:NextNumber(-20, 6), random:NextNumber(40, 75), random:NextNumber(-105, -85), 0.2)
+		buildMesa(folder, x, height + random:NextNumber(-20, 6), random:NextNumber(40, 75), random:NextNumber(-105, -85))
 	end)
 	return { buildSun(folder, palette.turfHighlight), buildFloor(scene, faded(palette.turf, 0.2), faded(palette.far, 0.3)) }
 end
@@ -307,11 +316,11 @@ scenes[3] = function(scene: Scene): { Follow }
 		local top = height + random:NextNumber(-14, 0)
 		local z = random:NextNumber(-105, -85)
 		local width = random:NextNumber(110, 160)
-		PartKit.blob(folder, Vector3.new(width, HILL_DEPTH, 40), CFrame.new(x, top - HILL_DEPTH / 2, z), faded(palette.turfShadow, 0.25), FAR)
+		PartKit.blob(folder, Vector3.new(width, HILL_DEPTH, 40), CFrame.new(x, top - HILL_DEPTH / 2, z), palette.stone:Lerp(Theme.UI.outline, 0.35), FAR)
 		for index = -1, 1 do
 			local size = random:NextNumber(5, 8)
 			local at = x + index * width * 0.16
-			PartKit.triangle(folder, Vector2.new(at - size * 0.5, top - 5), Vector2.new(at + size * 0.5, top - 5), Vector2.new(at, top + size * 1.3), z + 4, 2, faded(palette.plant, 0.35), FAR)
+			PartKit.triangle(folder, Vector2.new(at - size * 0.5, top - 5), Vector2.new(at + size * 0.5, top - 5), Vector2.new(at, top + size * 1.3), z + 4, 2, silhouette(palette.plant), FAR)
 		end
 	end)
 	return { buildSun(folder, palette.cloud), buildFloor(scene, palette.extras.iceHighlight, palette.extras.ice) }
@@ -430,8 +439,8 @@ scenes[5] = function(scene: Scene): { Follow }
 	end)
 	along(scene, 120, 70, 130, function(x: number, height: number)
 		local half, top, z = random:NextNumber(26, 46), height + random:NextNumber(-26, -2), random:NextNumber(-100, -80)
-		PartKit.triangle(folder, Vector2.new(x - half, top - 60), Vector2.new(x + half, top - 60), Vector2.new(x + random:NextNumber(-12, 12), top), z, 6, palette.plant:Lerp(palette.far, 0.45), FAR)
-		PartKit.block(folder, Vector3.new(half * 2, 90, 6), CFrame.new(x, top - 105, z), palette.plant:Lerp(palette.far, 0.45), FAR)
+		PartKit.triangle(folder, Vector2.new(x - half, top - 60), Vector2.new(x + half, top - 60), Vector2.new(x + random:NextNumber(-12, 12), top), z, 6, silhouette(palette.far), FAR)
+		PartKit.block(folder, Vector3.new(half * 2, 90, 6), CFrame.new(x, top - 105, z), silhouette(palette.far), FAR)
 	end)
 	return { buildFloor(scene, palette.extras.lava, palette.extras.lavaGlow, Enum.Material.Neon) }
 end

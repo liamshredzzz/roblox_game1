@@ -72,16 +72,37 @@ local config = PhysicsConfig
 local STEP = 1 / (config.ticksPerSecond * config.substepsPerTick)
 local AIRBORNE_SECONDS = 0.05
 
+-- How hard a spring pushes back. It is soft at first, so that it can be seen
+-- working, and firm toward the end, so that a big landing does not hit the stop.
+local function springForce(compression: number): number
+	local share = compression / config.suspensionTravel
+	return config.springStiffness * compression * (1 + config.springRise * share * share)
+end
+
+-- How far each spring is squeezed by the weight of the bike
+local function restCompression(): number
+	local low, high = 0, config.suspensionTravel
+	for _ = 1, 40 do
+		local middle = (low + high) / 2
+		if springForce(middle) < config.gravity / 2 then
+			low = middle
+		else
+			high = middle
+		end
+	end
+	return low
+end
+
 -- How far the body sits above flat ground at rest
-local REST_HEIGHT = config.wheelRadius
-	- config.wheelY
-	- config.gravity / 2 / config.springStiffness
+local REST_COMPRESSION = restCompression()
+local REST_HEIGHT = config.wheelRadius - config.wheelY - REST_COMPRESSION
 
 local BOULDER_RADIUS = 6
 
 local MotorcycleSimulation = {
 	TICK = 1 / config.ticksPerSecond,
 	REST_HEIGHT = REST_HEIGHT,
+	REST_COMPRESSION = REST_COMPRESSION,
 	BOULDER_RADIUS = BOULDER_RADIUS,
 }
 
@@ -231,7 +252,7 @@ local function stepWheel(state: State, geometry: Geometry, wheel: Wheel, isRear:
 		local outward = vx * nx + vy * ny
 		-- The damper may slow the bike but never pull it back down.
 		local damping = if outward > 0 then config.reboundDamping else config.compressionDamping
-		local load = math.max(0, config.springStiffness * compression - damping * outward)
+		local load = math.max(0, springForce(compression) - damping * outward)
 		applyImpulse(state, rx, ry, nx * load * STEP, ny * load * STEP)
 
 		wheel.compression = math.max(wheel.compression, compression)
@@ -513,10 +534,13 @@ function MotorcycleSimulation.tick(state: State, geometry: Geometry, input: Inpu
 		state.y += state.vy * STEP
 		state.angle += state.spin * STEP
 
-		-- Full throttle and going nowhere: wedged against a wall or across a gap
-		if not input.throttle or math.abs(state.vx) > 1 then
+		-- Full throttle and going nowhere: wedged against a wall or across a gap, or
+		-- hanging from an edge with the driven wheel in thin air, perhaps the edge of
+		-- something that moves. Letting go for a moment does not start the count again.
+		local driving = state.rear.grounded and math.abs(state.vx) > 1
+		if driving or state.airTime > 0.3 then
 			state.strandedTime = 0
-		elseif grounded then
+		elseif input.throttle and grounded then
 			state.strandedTime += STEP
 			if state.strandedTime > config.strandedSeconds then
 				crash(state, "stuck", 0)

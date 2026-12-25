@@ -19,11 +19,16 @@ the track can no longer be finished.
 | Too easy to tip when standing still | `standingLeanShare` down |
 | Hard to lean at a crawl | `fullLeanSpeed` down |
 | Bouncy on landing | `reboundDamping` up |
-| Stiff over bumps | `springStiffness` down |
+| Stiff over bumps, or the shocks hardly move | `springStiffness` down |
+| Losing speed on ramps and at the end of the travel | `springRise` up |
 | Slowed by curves and ramps | `compressionDamping` down |
 | Weak on hills | `hillAssist` up |
 | Unfair about crashes | `helmetCrashSpeed` up |
 | Quick to give up on a stuck bike | `strandedSeconds` up |
+
+The bike and rider are drawn, and collide, `size` times as big as their shapes in
+`BikeParts` and `RiderParts`. Changing it moves everything with it, but the levels
+have to be test-ridden again: saws, lifts and pendulums leave little room.
 
 Two limits:
 

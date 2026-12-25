@@ -30,6 +30,7 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The game opens and the bike appears
 - [ ] Two thumbs work at once, and letting go stops
 - [ ] Buttons are clear of the notch, the home bar and the Roblox buttons
+- [ ] The shocks can be seen working: on landings, and when leaning on the spot
 - [ ] The bike feels good: speed, braking, spin in the air, landings
 - [ ] Crashes feel fair, and riding again is quick
 - [ ] The explosion looks like one, and the wheels fly off

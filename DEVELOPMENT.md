@@ -38,7 +38,13 @@ those limits. That is good enough for personal bests. Public leaderboards
 **Bikes differ only in looks.** `BikeConfig` gives each one its paint, a painted
 graphic and the rider's matching gear. `BikeParts` and `RiderParts` hold the
 shapes, and `BikeBuilder` moves them. Every part moves every frame, so a test
-keeps a bike under 350 parts.
+keeps a bike under 490 parts. The shapes are drawn at size 1, and `BikeBuilder`
+makes them `PhysicsConfig.size` times as big, which is also how big the bike is to
+the physics.
+
+**The shocks are the real suspension.** The simulation already squeezes a spring at
+each wheel; `BikeBuilder` draws the coils at whatever length that leaves. The springs
+are soft at first, so that they can be seen moving, and stiffen toward the end.
 
 **Obstacles are a function of time.** Where a moving obstacle is depends only on
 how long it is since the bike last set off, so it is in the same place on every
@@ -138,8 +144,8 @@ Set pieces, for any level:
 	                              -- crates of dynamite under it; leave 80 after it
 	:seesaw(44, 14, 6)            -- a slab at 14 degrees that tips over when ridden on
 	:boat(34, 4, 56, 12, 4)       -- put after a kicker: a rocking deck to land on
-	:cave(34) ... :daylight()     -- rock closes over everything in between
-	:sawLoop(13)                  -- a loop with a blade in the middle; 12 or bigger
+	:cave(38) ... :daylight()     -- rock closes over everything in between
+	:sawLoop(16)                  -- a loop with a blade in the middle; 15 or bigger
 ```
 
 Things in the way: `pad`, `wreckingBall`, `crusher`, `saw`, `falling`, `tnt`,

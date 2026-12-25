@@ -2,7 +2,8 @@
 -- The look of the bike itself: wheels, bodywork and painted graphics.
 -- Coordinates are relative to the bike's centre of mass: X forward, Y up, Z
 -- toward the camera. The camera only ever sees the +Z side, so the graphics are
--- on that side alone.
+-- on that side alone. Everything is drawn for a bike of size 1, and BikeBuilder
+-- makes it as big as PhysicsConfig says.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -11,7 +12,7 @@ local PanelKit = require(script.Parent.PanelKit)
 local PartKit = require(script.Parent.PartKit)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 
-local WHEEL_RADIUS = PhysicsConfig.wheelRadius
+local WHEEL_RADIUS = PhysicsConfig.wheelRadius / PhysicsConfig.size
 local WHEEL_WIDTH = 0.65
 local SHROUD_DEPTH = 1.02
 local GRAPHIC_DEPTH = 0.08
@@ -30,6 +31,10 @@ export type Colors = {
 	engine: Color3,
 	grip: Color3,
 	outline: Color3,
+	spring: Color3,
+	fork: Color3,
+	light: Color3,
+	lamp: Color3,
 }
 
 local BikeParts = {}
@@ -37,33 +42,61 @@ local BikeParts = {}
 local v = Vector2.new
 local p = Vector3.new
 
-function BikeParts.wheel(holder: Instance, colors: Colors)
+local SPOKES = 9
+local KNOBS = 18
+
+function BikeParts.wheel(holder: Instance, colors: Colors, driven: boolean)
 	local function disc(radius: number, extra: number, color: Color3)
 		PartKit.disc(holder, radius, WHEEL_WIDTH + extra, Vector3.zero, color)
 	end
 	disc(WHEEL_RADIUS - 0.09, 0, colors.tire)
-	disc(WHEEL_RADIUS - 0.2, 0.04, colors.tread)
-	disc(WHEEL_RADIUS - 0.29, 0.08, colors.tire)
-	disc(WHEEL_RADIUS - 0.36, 0.12, colors.rim)
-	disc(WHEEL_RADIUS - 0.49, 0.16, colors.outline)
-	for index = 0, 4 do
-		local turn = CFrame.Angles(0, 0, math.pi / 5 * index)
-		PartKit.block(holder, p((WHEEL_RADIUS - 0.44) * 2, 0.075, WHEEL_WIDTH + 0.2), turn, colors.rim)
+	disc(WHEEL_RADIUS - 0.19, 0.04, colors.tread)
+	disc(WHEEL_RADIUS - 0.27, 0.08, colors.tire)
+	-- The rim, with a painted line round it
+	disc(WHEEL_RADIUS - 0.33, 0.12, colors.rim)
+	disc(WHEEL_RADIUS - 0.4, 0.14, colors.body)
+	disc(WHEEL_RADIUS - 0.45, 0.16, colors.rim)
+	disc(WHEEL_RADIUS - 0.51, 0.18, colors.outline)
+	for index = 0, SPOKES - 1 do
+		local turn = CFrame.Angles(0, 0, math.pi / SPOKES * index)
+		PartKit.block(holder, p((WHEEL_RADIUS - 0.47) * 2, 0.05, WHEEL_WIDTH + 0.21), turn, colors.rim)
 	end
-	-- Brake disc and hub
-	disc(0.4, 0.24, colors.engine)
-	disc(0.3, 0.28, colors.tire)
+	-- Brake disc with holes in it, or the sprocket that the chain drives
+	if driven then
+		disc(0.42, 0.24, colors.spring)
+		for index = 0, 5 do
+			local turn = CFrame.Angles(0, 0, math.pi / 6 * index)
+			PartKit.block(holder, p(0.92, 0.09, WHEEL_WIDTH + 0.22), turn, colors.spring)
+		end
+		disc(0.31, 0.26, colors.outline)
+	else
+		disc(0.46, 0.24, colors.engine)
+		for index = 0, 5 do
+			local turn = math.pi / 3 * index
+			local at = p(math.cos(turn) * 0.37, math.sin(turn) * 0.37, 0)
+			PartKit.disc(holder, 0.05, WHEEL_WIDTH + 0.27, at, colors.outline)
+		end
+		disc(0.29, 0.27, colors.outline)
+	end
 	disc(0.2, 0.32, colors.rim)
+	disc(0.1, 0.38, colors.hub)
 	-- Knobbly tread. The knobs stay inside the wheel's collision circle.
-	for index = 0, 15 do
-		local turn = CFrame.Angles(0, 0, math.pi / 8 * index)
+	for index = 0, KNOBS - 1 do
+		local turn = CFrame.Angles(0, 0, 2 * math.pi / KNOBS * index)
 		PartKit.block(
 			holder,
-			p(0.25, 0.2, WHEEL_WIDTH + 0.06),
+			p(0.24, 0.2, WHEEL_WIDTH + 0.06),
 			turn * CFrame.new(0, WHEEL_RADIUS - 0.11, 0),
 			colors.tire
 		)
 	end
+end
+
+-- What sits on the front axle without turning: the brake caliper and its hose guard.
+function BikeParts.caliper(holder: Instance, colors: Colors)
+	PartKit.block(holder, p(0.26, 0.36, 0.3), CFrame.new(-0.36, 0.2, 0.42) * CFrame.Angles(0, 0, 0.5), colors.spring)
+	PartKit.disc(holder, 0.06, 0.34, p(-0.36, 0.2, 0.42), colors.outline)
+	PartKit.disc(holder, 0.16, 1.16, Vector3.zero, colors.fork)
 end
 
 -- Each graphic is a set of shapes on the shroud, the coloured panel beside the tank.
@@ -121,47 +154,64 @@ function BikeParts.body(holder: Instance, colors: Colors, graphic: BikeConfig.Gr
 		PanelKit.strip(holder, points, depth, color)
 	end
 
-	-- Frame: a cradle under the engine and a rail under the seat
-	strip({ p(1.1, 0.9, 0.11), p(0.72, -0.62, 0.11), p(-0.5, -0.72, 0.11), p(-0.62, 0.45, 0.11) }, 0.56, colors.frame)
-	strip({ p(-0.5, 0.35, 0.08), p(-1.75, 0.92, 0.08) }, 0.56, colors.frame)
-	-- Shock absorber
-	strip({ p(-0.42, 0.45, 0.13), p(-0.78, -0.42, 0.13) }, 0.4, colors.highlight)
+	-- Frame: a cradle under the engine, a rail under the seat and a brace
+	strip({ p(1.2, 1.05, 0.11), p(0.72, -0.62, 0.11), p(-0.5, -0.72, 0.11), p(-0.55, 0.45, 0.11) }, 0.56, colors.frame)
+	strip({ p(-0.5, 0.35, 0.08), p(-1.75, 1.0, 0.08) }, 0.56, colors.frame)
+	strip({ p(1.0, 0.5, 0.06), p(-0.5, 0.62, 0.06) }, 0.6, colors.frame)
+	-- Skid plate, bent up at the front
+	strip({ p(-0.45, -0.8, 0.06), p(0.62, -0.72, 0.06), p(0.92, -0.2, 0.05) }, 0.7, colors.rim)
 
-	-- Engine: crankcase, cylinder with cooling fins, and round covers
-	panel({ v(-0.35, -0.5), v(0.42, -0.5), v(0.3, -0.12), v(-0.32, -0.12) }, 0.13, 0.76, colors.hub)
-	for index = 0, 3 do
+	-- Engine: crankcase, a cylinder with cooling fins, and round covers with bolts
+	panel({ v(-0.35, -0.5), v(0.42, -0.5), v(0.3, -0.12), v(-0.32, -0.12) }, 0.13, 0.76, colors.hub, true)
+	PartKit.block(holder, p(0.52, 0.7, 0.7), CFrame.new(0.29, 0.3, 0) * CFrame.Angles(0, 0, -0.28), colors.outline)
+	for index = 0, 5 do
 		PartKit.block(
 			holder,
-			p(0.72 - index * 0.03, 0.09, 0.78),
-			CFrame.new(0.22 + index * 0.045, 0.09 + index * 0.15, 0) * CFrame.Angles(0, 0, -0.28),
+			p(0.74 - index * 0.02, 0.065, 0.8),
+			CFrame.new(0.2 + index * 0.033, 0.04 + index * 0.115, 0) * CFrame.Angles(0, 0, -0.28),
 			colors.engine
 		)
 	end
-	PartKit.block(holder, p(0.52, 0.66, 0.7), CFrame.new(0.29, 0.3, 0) * CFrame.Angles(0, 0, -0.28), colors.hub)
-	PartKit.disc(holder, 0.33, 0.86, p(0.1, -0.32, 0), colors.engine)
-	PartKit.disc(holder, 0.21, 0.92, p(0.1, -0.32, 0), colors.graphic)
-	PartKit.disc(holder, 0.2, 0.86, p(-0.36, -0.24, 0), colors.engine)
-
-	-- Exhaust: a pipe that curls out of the engine to a fat silencer
-	local pipe = { p(0.5, 0.2, 0.36), p(0.62, -0.02, 0.4), p(0.4, -0.12, 0.44), p(-0.72, 0.2, 0.48) }
-	for index = 1, #pipe - 1 do
-		PartKit.rod(holder, 0.1, pipe[index], pipe[index + 1], colors.rim)
-		PartKit.ball(holder, 0.1, pipe[index + 1], colors.rim)
+	PartKit.disc(holder, 0.35, 0.86, p(0.1, -0.32, 0), colors.engine)
+	PartKit.disc(holder, 0.25, 0.92, p(0.1, -0.32, 0), colors.outline)
+	PartKit.disc(holder, 0.21, 0.96, p(0.1, -0.32, 0), colors.body)
+	for index = 0, 4 do
+		local turn = 2 * math.pi / 5 * index
+		PartKit.disc(holder, 0.035, 0.94, p(0.1 + math.cos(turn) * 0.3, -0.32 + math.sin(turn) * 0.3, 0), colors.outline)
 	end
-	local back, tip = p(-0.8, 0.24, 0.48), p(-2.1, 0.76, 0.48)
-	PartKit.rod(holder, 0.25, back, tip, edge)
-	PartKit.rod(holder, 0.255, back:Lerp(tip, 0.05), back:Lerp(tip, 0.8), colors.rim)
-	PartKit.rod(holder, 0.27, back:Lerp(tip, 0.24), back:Lerp(tip, 0.33), colors.graphic)
-	PartKit.rod(holder, 0.13, tip, back:Lerp(tip, 1.08), colors.hub)
+	-- The front sprocket
+	PartKit.disc(holder, 0.2, 0.9, p(-0.38, -0.28, 0), colors.outline)
+	PartKit.disc(holder, 0.12, 0.98, p(-0.38, -0.28, 0), colors.spring)
 
-	-- Rear fender: a long tail that kicks up
-	strip({ p(-1.05, 0.84, 0.2), p(-2.05, 1.02, 0.17), p(-3.0, 1.42, 0.08) }, 0.72, colors.body)
-	strip({ p(-1.75, 0.85, 0.06), p(-2.4, 1.03, 0.06) }, 0.76, colors.shadow)
-	-- Side panel under the seat
-	panel({ v(-1.5, 0.76), v(-0.62, 0.3), v(-0.3, 0.72) }, 0.1, 0.86, colors.highlight, true)
-	-- Seat, with a stitched line
-	strip({ p(-2.0, 1.27, 0.1), p(-1.1, 1.08, 0.17), p(-0.1, 1.08, 0.17) }, 0.66, colors.seat)
-	strip({ p(-1.85, 1.2, 0.03), p(-1.1, 1.0, 0.03), p(-0.2, 1.0, 0.03) }, 0.7, colors.graphic)
+	-- Exhaust: a pipe that curls out of the engine, up past the shock to a fat silencer
+	local pipe = { p(0.5, 0.42, 0.36), p(0.86, 0.22, 0.4), p(0.78, -0.08, 0.42), p(0.3, -0.02, 0.45), p(-0.9, 0.55, 0.4) }
+	for index = 1, #pipe - 1 do
+		PartKit.rod(holder, 0.095, pipe[index], pipe[index + 1], colors.rim)
+		PartKit.ball(holder, 0.095, pipe[index + 1], colors.rim)
+	end
+	-- Its heat shield
+	PartKit.rod(holder, 0.12, pipe[4]:Lerp(pipe[5], 0.2), pipe[4]:Lerp(pipe[5], 0.62), colors.hub)
+	local back, tip = p(-1.05, 0.62, 0.4), p(-2.4, 1.06, 0.44)
+	PartKit.rod(holder, 0.22, back, tip, edge)
+	PartKit.rod(holder, 0.225, back:Lerp(tip, 0.05), back:Lerp(tip, 0.82), colors.rim)
+	PartKit.rod(holder, 0.235, back:Lerp(tip, 0.46), back:Lerp(tip, 0.7), colors.graphic)
+	PartKit.rod(holder, 0.235, back:Lerp(tip, 0.76), back:Lerp(tip, 0.79), edge)
+	PartKit.rod(holder, 0.12, tip, back:Lerp(tip, 1.07), colors.hub)
+
+	-- Rear fender: a long tail that kicks up, with a light and a mud flap
+	strip({ p(-1.05, 0.98, 0.18), p(-2.05, 1.2, 0.14), p(-3.05, 1.62, 0.07) }, 0.72, colors.body)
+	strip({ p(-1.75, 1.05, 0.06), p(-2.4, 1.22, 0.06), p(-2.75, 1.38, 0.05) }, 0.76, colors.shadow)
+	PartKit.block(holder, p(0.3, 0.12, 0.5), CFrame.new(-2.95, 1.45, 0) * CFrame.Angles(0, 0, -0.4), colors.light, { material = Enum.Material.Neon })
+	-- Number board under the seat, with a 1 on it
+	panel({ v(-1.55, 0.92), v(-0.95, 0.42), v(-0.3, 0.5), v(-0.28, 0.86) }, 0.09, 0.9, colors.highlight, true)
+	strip({ p(-0.86, 0.68, 0.04), p(-0.72, 0.82, 0.045), p(-0.72, 0.5, 0.045) }, 0.98, colors.outline)
+	-- Seat, with ribs and a stitched line
+	strip({ p(-2.0, 1.4, 0.09), p(-1.1, 1.14, 0.16), p(-0.1, 1.1, 0.17) }, 0.66, colors.seat)
+	strip({ p(-1.85, 1.31, 0.03), p(-1.1, 1.06, 0.03), p(-0.2, 1.02, 0.03) }, 0.7, colors.graphic)
+	for index = 0, 3 do
+		local x = -1.65 + index * 0.17
+		PartKit.block(holder, p(0.05, 0.12, 0.7), CFrame.new(x, 1.37 - index * 0.045, 0) * CFrame.Angles(0, 0, -0.28), colors.tread)
+	end
 
 	-- Tank, then the shroud over the front of it
 	panel({ v(-0.12, 0.8), v(0.95, 0.75), v(1.1, 1.12), v(0.5, 1.28), v(0.1, 1.16) }, 0.12, 0.8, colors.body, true)
@@ -171,17 +221,38 @@ function BikeParts.body(holder: Instance, colors: Colors, graphic: BikeConfig.Gr
 		PartKit.polygon(holder, shape, SHROUD_DEPTH / 2, GRAPHIC_DEPTH, colors.graphic, glow)
 	end
 
-	-- Front fender, arched over the wheel, with a darker underside
-	strip({ p(1.55, 0.7, 0.08), p(2.2, 0.74, 0.08), p(2.8, 0.66, 0.08) }, 0.68, colors.shadow)
-	strip({ p(1.35, 0.8, 0.15), p(2.1, 0.92, 0.15), p(2.75, 0.83, 0.12), p(3.3, 0.6, 0.06) }, 0.74, colors.body)
-	-- Number plate
-	panel({ v(1.5, 1.1), v(1.72, 1.14), v(1.6, 1.72), v(1.42, 1.7) }, 0.13, 0.7, colors.highlight)
+	-- Louvres that feed air to the radiator
+	for index = 0, 2 do
+		PartKit.block(
+			holder,
+			p(0.05, 0.36 - index * 0.05, SHROUD_DEPTH + 0.06),
+			CFrame.new(1.32 - index * 0.1, 0.6 - index * 0.13, 0) * CFrame.Angles(0, 0, -0.55),
+			colors.shadow
+		)
+	end
 
-	-- Handlebars and footpegs
-	PartKit.rod(holder, 0.1, p(1.32, 1.1, 0), p(1.12, 1.58, 0), colors.frame)
-	PartKit.rod(holder, 0.09, p(1.1, 1.58, -0.85), p(1.1, 1.58, 0.85), colors.grip)
-	PartKit.rod(holder, 0.14, p(1.1, 1.58, 0.42), p(1.1, 1.58, 0.9), colors.grip)
-	PartKit.block(holder, p(0.42, 0.1, 1.5), CFrame.new(0.05, -0.85, 0), colors.hub)
+	-- Front fender, high over the wheel so that the fork has room to move
+	strip({ p(1.5, 1.12, 0.07), p(2.2, 1.18, 0.07), p(2.8, 1.09, 0.07) }, 0.64, colors.shadow)
+	strip({ p(1.3, 1.2, 0.13), p(2.1, 1.33, 0.13), p(2.8, 1.23, 0.1), p(3.4, 0.98, 0.05) }, 0.7, colors.body)
+	strip({ p(2.0, 1.34, 0.03), p(2.7, 1.25, 0.03) }, 0.74, colors.graphic)
+	-- Number plate and headlight
+	panel({ v(1.5, 1.38), v(1.76, 1.42), v(1.62, 2.0), v(1.42, 1.98) }, 0.12, 0.7, colors.highlight, true)
+	PartKit.block(holder, p(0.12, 0.24, 0.44), CFrame.new(1.85, 1.6, 0) * CFrame.Angles(0, 0, 0.22), colors.lamp, { material = Enum.Material.Neon })
+
+	-- Clamps, handlebars with a pad, a brake lever and a hand guard, then the footpegs
+	PartKit.block(holder, p(0.4, 0.16, 1.06), CFrame.new(1.3, 1.36, 0) * CFrame.Angles(0, 0, -0.32), colors.rim)
+	PartKit.block(holder, p(0.36, 0.13, 1.06), CFrame.new(1.45, 0.92, 0) * CFrame.Angles(0, 0, -0.32), colors.rim)
+	PartKit.rod(holder, 0.1, p(1.32, 1.3, 0), p(1.12, 1.62, 0), colors.frame)
+	PartKit.rod(holder, 0.09, p(1.1, 1.62, -0.85), p(1.1, 1.62, 0.85), colors.grip)
+	PartKit.rod(holder, 0.15, p(1.12, 1.68, -0.3), p(1.12, 1.68, 0.3), colors.body)
+	PartKit.rod(holder, 0.14, p(1.1, 1.62, 0.42), p(1.1, 1.62, 0.9), colors.grip)
+	strip({ p(1.3, 1.5, 0.05), p(1.42, 1.72, 0.05), p(1.3, 1.88, 0.04) }, 1.9, colors.body)
+	PartKit.block(holder, p(0.44, 0.1, 1.5), CFrame.new(0.05, -0.85, 0), colors.hub)
+	for index = 0, 2 do
+		PartKit.block(holder, p(0.05, 0.07, 1.52), CFrame.new(-0.1 + index * 0.15, -0.77, 0), colors.rim)
+	end
+	-- Kick start lever
+	PartKit.rod(holder, 0.045, p(-0.2, -0.1, 0.5), p(-0.32, 0.42, 0.56), colors.rim)
 end
 
 return BikeParts

@@ -452,9 +452,34 @@ test("every bike can be built, stays light and has its wheels the right size", f
 			end
 		end
 		made.model:Destroy()
-		assert(count <= 350, `{item.name} has {count} parts`)
+		assert(count <= 490, `{item.name} has {count} parts`)
 		assert(reach > wheel - 0.05 and reach <= wheel, `{item.name} has wheels {reach} in radius`)
 	end
+end)
+
+test("the shocks at both ends squash and stretch with the wheels", function()
+	local roblox = require("@lune/roblox")
+	local builder = harness.require(client:FindFirstChild("Builders"):FindFirstChild("BikeBuilder"))
+	local config = harness.shared("Config/PhysicsConfig")
+	local coil = harness.shared("Config/Theme").Bike.spring
+	local made = builder.build(workspace, harness.shared("Config/BikeConfig")[1].paint)
+	-- How far the coils at one end of the bike reach, from the lowest to the highest
+	local function reach(squeezed, side)
+		local axle = config.wheelY + squeezed
+		made.move(roblox.CFrame.new(), roblox.Vector3.new(-config.wheelX, axle, 0), 0, roblox.Vector3.new(config.wheelX, axle, 0), 0, { lean = 0, limbs = 0 })
+		local low, high = math.huge, -math.huge
+		for _, part in made.model:GetChildren() do
+			if part:IsA("BasePart") and part.Color == coil and math.abs(part.Size.X - 0.075 * config.size) < 1e-3 and part.CFrame.Position.X * side > 0 then
+				low, high = math.min(low, part.CFrame.Position.Y), math.max(high, part.CFrame.Position.Y)
+			end
+		end
+		return high - low
+	end
+	for _, side in { -1, 1 } do
+		local long, short = reach(0, side), reach(config.suspensionTravel, side)
+		assert(long > 1 and short < long * 0.75, `{side}: from {long} to {short}`)
+	end
+	made.model:Destroy()
 end)
 
 print("Sound")

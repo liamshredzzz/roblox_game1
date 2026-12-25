@@ -105,7 +105,7 @@ end
 bot.slopeAt = slopeAt
 
 local function landingSlope(track, state)
-	local x, y, vy = state.x, state.y - 2, state.vy
+	local x, y, vy = state.x, state.y - Sim.REST_HEIGHT, state.vy
 	local moving = next(mapOf(track).movers) ~= nil
 	for tick = 1, 240 do
 		x += state.vx / 60

@@ -8,15 +8,17 @@ local Workspace = game:GetService("Workspace")
 local BikeBuilder = require(script.Parent.BikeBuilder)
 local BikeConfig = require(ReplicatedStorage.Shared.Config.BikeConfig)
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local MotorcycleSimulation = require(ReplicatedStorage.Shared.Physics.MotorcycleSimulation)
 local PartKit = require(script.Parent.PartKit)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 
 local FLOOR = -1500
-local AXLE = 2.05 -- how far each wheel is from the middle of the bike
-local RIDE_HEIGHT = 1 -- from the axles up to the middle of the bike
-local VISIBLE_WIDTH = 21
-local VISIBLE_HEIGHT = 15.5
+local AXLE = PhysicsConfig.wheelX -- how far each wheel is from the middle of the bike
+-- From the axles up to the middle of the bike, sitting on its springs
+local RIDE_HEIGHT = MotorcycleSimulation.REST_HEIGHT - PhysicsConfig.wheelRadius
+local VISIBLE_WIDTH = 24
+local VISIBLE_HEIGHT = 18.5
 local SWING = 0.35 -- radians the view swings each way
 local SWING_SPEED = 0.5
 local PLAIN: PartKit.Options = { shadow = false }

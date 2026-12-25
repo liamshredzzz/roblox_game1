@@ -70,6 +70,10 @@ return table.freeze({
 		frame = hex("#485B70"),
 		engine = hex("#8295A5"),
 		grip = hex("#303740"),
+		spring = hex("#FFD23F"),
+		fork = hex("#E8A92C"),
+		light = hex("#FF4B3A"),
+		lamp = hex("#FFF3C4"),
 	}),
 
 	Rider = table.freeze({

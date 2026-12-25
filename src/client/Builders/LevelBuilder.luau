@@ -22,7 +22,8 @@ local FRONT = 2.2
 local BACK = -15
 local MIDDLE = (FRONT + BACK) / 2
 local DEPTH = FRONT - BACK
-local TURF = 1.5
+local TURF = 1
+local EDGE = 1.45 -- the turf and the dark line under it
 
 local TURBO_WORKS = 4
 local LAVA_WORLD = 5
@@ -38,6 +39,7 @@ local world = 1
 local STRATA_LENGTH = 14
 local STRATA_SHARE = 190 -- and at least this share of a long level, to save parts
 local FINISH_Z = -8.6
+local crackSpread = 1 -- further apart in a long level, to save parts
 
 local PLAIN: PartKit.Options = { shadow = false }
 
@@ -99,35 +101,81 @@ local function simplify(points: { CollisionGeometry.Point }): { CollisionGeometr
 	return kept
 end
 
--- Bands of darker rock that follow the ground above them, well inside the earth
-local function buildStrata(folder: Instance, track: Track, chain: Chain, color: Color3)
-	-- Clear of the cliffs at either end, which a tilted band would stick out of
+-- How each world's cut rock looks. Seams follow the ground above them. In blocks,
+-- they are thin, and cracks run between them; otherwise they are thick wavy bands.
+type Rock = { seams: { { depth: number, thick: number, dark: number } }, blocks: boolean, wave: number }
+local BLOCKS: Rock = {
+	seams = { { depth = 5, thick = 0.5, dark = 0.5 }, { depth = 12.5, thick = 0.6, dark = 0.6 } },
+	blocks = true,
+	wave = 0.5,
+}
+local BANDS: Rock = {
+	seams = { { depth = 4.6, thick = 1.5, dark = 0.28 }, { depth = 10.5, thick = 2.6, dark = 0.42 } },
+	blocks = false,
+	wave = 1.3,
+}
+local ROCKS: { Rock } = { BLOCKS, BANDS, BANDS, BLOCKS, BLOCKS }
+
+local function buildSeams(folder: Instance, track: Track, chain: Chain, color: Color3)
+	-- Clear of the cliffs at either end, which a tilted seam would stick out of
 	local first, last = chain.top[1].x + 2.6, chain.top[#chain.top].x - 2.6
 	if last - first < STRATA_LENGTH / 2 then
 		return
 	end
+	local rock = ROCKS[world]
 	local ends = track.chains[#track.chains].top
 	local piece = math.max(STRATA_LENGTH, (ends[#ends].x - track.chains[1].top[1].x) / STRATA_SHARE)
 	local pieces = math.max(1, math.floor((last - first) / piece))
 	local length = (last - first) / pieces
-	for band, depth in { 5.5, 13 } do
-		local shade = color:Lerp(palette.stone, 0.32 + 0.16 * band)
+	for band, seam in rock.seams do
+		local depth = seam.depth
+		local shade = color:Lerp(if rock.blocks then Theme.UI.outline else palette.stone, seam.dark)
 		local a: CollisionGeometry.Point? = nil
 		for index = 0, pieces do
 			local x = first + index * length
 			local _, y = TrackBuilder.surface(track, x)
-			local wave = 0.9 * math.sin(x * 0.11 + band * 2)
+			local wave = rock.wave * math.sin(x * 0.11 + band * 2)
 			local b = { x = x, y = y - depth + wave }
 			if a then
 				-- Never up through the turf where the ground dips between two ends
 				local _, middle = TrackBuilder.surface(track, x - length / 2)
 				local most = middle - depth + 2.5
 				if (a.y + b.y) / 2 < most then
-					slab(folder, a, b, 1.5 + 0.7 * band, 0, 0.7, FRONT + 0.05, 0.3, shade)
+					slab(folder, a, b, seam.thick, 0, 0.3, FRONT + 0.05, 0.3, shade)
 				end
 			end
 			a = b
 		end
+	end
+end
+
+-- Cracks down the cut face of the rock, which break the space between two seams
+-- into rough blocks. In the lava world some of them glow.
+local function buildCracks(folder: Instance, track: Track, chain: Chain, color: Color3, random: Random)
+	local dark = color:Lerp(Theme.UI.outline, 0.5)
+	local pale = color:Lerp(Theme.UI.cream, 0.3)
+	local x = chain.top[1].x + random:NextNumber(4, 8)
+	local last = chain.top[#chain.top].x
+	local row = 0
+	while x < last - 4 do
+		local _, y = TrackBuilder.surface(track, x)
+		local top, height = 1.6, 3.4
+		if row == 1 then
+			top, height = 5.4, 7
+		elseif row == 2 then
+			top, height = 13, 8
+		end
+		local tilt = CFrame.Angles(0, 0, random:NextNumber(-0.09, 0.09))
+		local crack = PartKit.block(folder, Vector3.new(0.4, height, 0.3), CFrame.new(x, y - top - height / 2, FRONT) * tilt, dark, PLAIN)
+		if world == LAVA_WORLD and random:NextInteger(1, 3) == 1 then
+			crack.Color = palette.extras.lavaGlow
+			crack.Material = Enum.Material.Neon
+		elseif row > 0 then
+			-- Light catches the edge of the block beside it
+			PartKit.block(folder, Vector3.new(random:NextNumber(2, 4), 0.4, 0.3), CFrame.new(x + 2.6, y - top - 1, FRONT), pale, PLAIN)
+		end
+		row = (row + 1) % 3
+		x += random:NextNumber(3.4, 6.4) * crackSpread
 	end
 end
 
@@ -137,11 +185,12 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 	local extras = palette.extras
 	local turf = if ice then extras.ice or palette.turfShadow else palette.turf
 	local highlight = if ice then extras.iceHighlight or palette.turfHighlight else palette.turfHighlight
+	local edge = turf:Lerp(Theme.UI.outline, 0.72)
 	local earthColor = if ice then extras.iceShadow or palette.earth else palette.earth
 	for index = 2, #top do
 		local a, b = top[index - 1], top[index]
-		slab(folder, a, b, TURF, 0, 0.15, MIDDLE + 0.2, DEPTH + 0.4, turf)
-		slab(folder, a, b, 0.42, 0.02, 0.1, MIDDLE + 0.35, DEPTH + 0.5, highlight)
+		slab(folder, a, b, TURF, 0, 0.15, MIDDLE + 0.2, DEPTH + 0.5, turf)
+		slab(folder, a, b, EDGE, -0.05, 0.1, MIDDLE + 0.1, DEPTH + 0.3, edge)
 
 		-- Earth below. The turf hides small steps; long slopes need a wedge.
 		local low, high = math.min(a.y, b.y), math.max(a.y, b.y)
@@ -167,7 +216,11 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 	end
 
 	if not ice and world ~= TURBO_WORKS then
-		buildStrata(folder, track, chain, earthColor)
+		buildSeams(folder, track, chain, earthColor)
+		if ROCKS[world].blocks then
+			buildCracks(folder, track, chain, earthColor, random)
+			return
+		end
 	end
 
 	-- Something in the cut face of the earth: stones, shine in ice, plates of metal
@@ -183,11 +236,7 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 			PartKit.block(folder, Vector3.new(width * 2, width * 1.5, 0.3), place, palette.stone, PLAIN)
 			PartKit.block(folder, Vector3.new(width * 2 - 0.8, 0.4, 0.4), place, palette.wood, PLAIN)
 		else
-			local blob = PartKit.blob(folder, Vector3.new(width, width * random:NextNumber(0.4, 0.65), 0.6), place, palette.stone, PLAIN)
-			if world == LAVA_WORLD and random:NextInteger(1, 3) == 1 then
-				blob.Color = extras.lavaGlow
-				blob.Material = Enum.Material.Neon
-			end
+			PartKit.blob(folder, Vector3.new(width, width * random:NextNumber(0.4, 0.65), 0.6), place, palette.stone, PLAIN)
 		end
 		x += random:NextNumber(6, 13) * (if world == TURBO_WORKS then 1.8 else 1)
 	end
@@ -501,6 +550,8 @@ function LevelBuilder.build(track: Track, parent: Instance, worldNumber: number)
 	folder.Name = "Level"
 	-- The same seed every time, so that a level always looks the same.
 	local random = Random.new(7)
+	local ends = track.chains[#track.chains].top
+	crackSpread = math.max(1, (ends[#ends].x - track.start.x) / 2600)
 
 	for _, chain in track.chains do
 		if chain.style == "wood" then

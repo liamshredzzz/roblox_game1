@@ -17,6 +17,8 @@ local FALL_DEPTH = 17 -- falling this far below the track nearby is a crash
 local FALL_REACH = 70
 local FALL_CELL = 20
 local ROOF_THICKNESS = 60
+-- From the ground to the top of the helmet
+local RIDER_REACH = 5.85 * PhysicsConfig.size
 
 -- ice and belt look like ground and boardwalk, but slip and carry the bike along.
 -- hanging is a sagging bridge of planks on chains.
@@ -631,7 +633,7 @@ end
 -- A loop with a giant blade turning in the middle of it.
 function TrackBuilder.sawLoop(self: TrackBuilder, radius: number): TrackBuilder
 	self:loop(radius)
-	return self:saw(0, radius, radius - 7.4, { kind = "still" })
+	return self:saw(0, radius, radius - RIDER_REACH - 1.6, { kind = "still" })
 end
 
 -- Things that move the bike along ------------------------------------------------

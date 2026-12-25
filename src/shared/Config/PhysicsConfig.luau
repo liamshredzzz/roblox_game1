@@ -3,7 +3,13 @@
 -- radians, and the bike has a mass of 1, so forces and accelerations are the
 -- same number. See docs/PHYSICS_TUNING.md for what each one does to the ride.
 
+-- How big the bike and rider are. Every length below is multiplied by this, and
+-- so is every part they are drawn from.
+local SIZE = 1.4
+
 return table.freeze({
+	size = SIZE,
+
 	-- Simulation rate. A tick is what input is sampled on; each tick is split
 	-- into substeps so that fast wheels cannot skip through thin ground.
 	ticksPerSecond = 60,
@@ -25,14 +31,15 @@ return table.freeze({
 	tireGrip = 1.95, -- multiplied by the grip of the surface
 
 	-- Body
-	inertia = 4,
-	wheelRadius = 1.25,
-	wheelX = 2.05, -- half the wheelbase
-	wheelY = -1.1, -- axle height below the centre of mass, suspension extended
+	inertia = 4 * SIZE * SIZE,
+	wheelRadius = 1.25 * SIZE,
+	wheelX = 2.05 * SIZE, -- half the wheelbase
+	wheelY = -1.1 * SIZE, -- axle height below the centre of mass, suspension extended
 
 	-- Suspension, per wheel
-	suspensionTravel = 0.75,
-	springStiffness = 270,
+	suspensionTravel = 1.2, -- long and soft, so that the shocks can be seen working
+	springStiffness = 160,
+	springRise = 2.5, -- how much stiffer a spring gets toward the end of its travel
 	compressionDamping = 7, -- higher absorbs landings but costs speed on curves
 	reboundDamping = 28,
 
@@ -40,7 +47,7 @@ return table.freeze({
 	airSpinSpeed = 6.2, -- a full turn in about a second
 	airSpinAcceleration = 40,
 	airSpinDamping = 14, -- slows the spin when no lean is held
-	groundLeanTorque = 185,
+	groundLeanTorque = 185 * SIZE,
 	groundLeanSpeed = 3,
 	standingLeanShare = 0.45, -- strength of a lean when standing still
 	fullLeanSpeed = 28, -- the speed at which leaning has its full strength
@@ -51,15 +58,15 @@ return table.freeze({
 	helmetCrashSpeed = 9,
 	bodyCrashSpeed = 26,
 	stuckSeconds = 0.55, -- lying on the rider this long counts as a crash
-	strandedSeconds = 2.5, -- so does holding GO this long without moving
+	strandedSeconds = 1.8, -- so does holding GO this long without getting anywhere
 
 	-- Solid parts of the bike and rider, as circles relative to the centre of mass
 	colliders = {
-		{ name = "helmet", x = 0.35, y = 3.0, radius = 0.62, rider = true },
-		{ name = "back", x = -0.65, y = 1.75, radius = 0.5, rider = true },
-		{ name = "engine", x = 0, y = -0.3, radius = 0.5, rider = false },
-		{ name = "handlebars", x = 1.15, y = 1.25, radius = 0.3, rider = false },
-		{ name = "tail", x = -2.0, y = 0.7, radius = 0.3, rider = false },
+		{ name = "helmet", x = 0.35 * SIZE, y = 3.0 * SIZE, radius = 0.62 * SIZE, rider = true },
+		{ name = "back", x = -0.65 * SIZE, y = 1.75 * SIZE, radius = 0.5 * SIZE, rider = true },
+		{ name = "engine", x = 0, y = -0.3 * SIZE, radius = 0.5 * SIZE, rider = false },
+		{ name = "handlebars", x = 1.15 * SIZE, y = 1.25 * SIZE, radius = 0.3 * SIZE, rider = false },
+		{ name = "tail", x = -2.0 * SIZE, y = 0.7 * SIZE, radius = 0.3 * SIZE, rider = false },
 	},
 	bodyFriction = 0.45,
 

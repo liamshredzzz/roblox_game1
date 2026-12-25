@@ -28,8 +28,9 @@ local TrackBuilder = require(Shared.Levels.TrackBuilder)
 
 local NO_INPUT: MotorcycleSimulation.Input = { throttle = false, brake = false, lean = 0 }
 local COAST: MotorcycleSimulation.Input = { throttle = false, brake = true, lean = 0 }
-local RIDER_RADIUS = 0.9
-local COIN_REACH = 3.4
+local SIZE = PhysicsConfig.size
+local RIDER_RADIUS = 0.9 * SIZE
+local COIN_REACH = 3.4 * SIZE
 -- A landing earns a "NICE LANDING!" after this long in the air, if it is gentle
 -- and nothing better is said about the jump.
 local NICE_AIR_SECONDS = 0.75
@@ -136,8 +137,8 @@ end
 local function throwRider()
 	local cos, sin = math.cos(state.angle), math.sin(state.angle)
 	thrown = {
-		x = state.x - 0.2 * cos - 1.6 * sin,
-		y = state.y - 0.2 * sin + 1.6 * cos,
+		x = state.x + SIZE * (-0.2 * cos - 1.6 * sin),
+		y = state.y + SIZE * (-0.2 * sin + 1.6 * cos),
 		angle = state.angle,
 		vx = math.clamp(state.vx * 0.6, -35, 35),
 		vy = math.max(state.vy * 0.3, 0) + 24,
@@ -185,13 +186,13 @@ end
 local function say(text: string)
 	niceLandingIn = 0
 	if not ride.demo then
-		EffectsController.words(text, state.x + 4, state.y + 6)
+		EffectsController.words(text, state.x + 4, state.y + 6 * SIZE)
 		SoundController.play("stunt")
 	end
 end
 
 local function handleEvents()
-	local wheelY = state.y - 2
+	local wheelY = state.y - MotorcycleSimulation.REST_HEIGHT
 	for _, event in state.events do
 		if event.kind == "crash" then
 			sinceCrash = 0
@@ -207,7 +208,7 @@ local function handleEvents()
 				local fell = event.reason == "fell"
 				CameraController.shake(1)
 				SoundController.play(if fell then "fall" else "crash")
-				EffectsController.words(if fell then "OOPS!" else "CRASH!", state.x, state.y + 6, Theme.UI.red)
+				EffectsController.words(if fell then "OOPS!" else "CRASH!", state.x, state.y + 6 * SIZE, Theme.UI.red)
 			end
 		elseif event.kind == "land" then
 			if event.speed > 12 then
@@ -256,7 +257,7 @@ end
 
 local function collectCoins()
 	-- Measured from the middle of the bike and rider
-	local x, y = state.x, state.y + 0.6
+	local x, y = state.x, state.y + 0.6 * SIZE
 	for index, coin in track.coins do
 		if not isCollected[index] and math.abs(coin.x - x) < COIN_REACH then
 			if (coin.x - x) ^ 2 + (coin.y - y) ^ 2 < COIN_REACH ^ 2 then
@@ -349,7 +350,7 @@ local function draw(dt: number)
 
 	if state.rear.grounded and held.throttle and math.abs(state.vx) > 3 then
 		local cos, sin = math.cos(pose.angle), math.sin(pose.angle)
-		local footX, footY = pose.rearX - 0.5, pose.rearY - PhysicsConfig.wheelRadius + 0.2
+		local footX, footY = pose.rearX - 0.5 * SIZE, pose.rearY - PhysicsConfig.wheelRadius + 0.2
 		local chain = TrackBuilder.surface(track, x)
 		local wood = chain ~= nil and (chain.style == "wood" or chain.style == "hanging")
 		EffectsController.ride(x + footX * cos - footY * sin, y + footX * sin + footY * cos, wood, dt)
