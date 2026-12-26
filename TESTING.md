@@ -30,8 +30,12 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The game opens and the bike appears
 - [ ] Two thumbs work at once, and letting go stops
 - [ ] Buttons are clear of the notch, the home bar and the Roblox buttons
+- [ ] The shocks can be seen working: on landings, and when leaning on the spot
 - [ ] The bike feels good: speed, braking, spin in the air, landings
 - [ ] Crashes feel fair, and riding again is quick
+- [ ] The explosion looks like one, and the wheels fly off
+- [ ] With the bike on the left, obstacles are seen in time and never too small
+- [ ] Tipping slabs, hanging bridges, boats and caves feel good to ride
 - [ ] Dust, crash puffs and floating words look right
 - [ ] The menu, world map, level picker, pause panel and results fit the screen
 - [ ] Star times feel fair: three stars takes a good run, not a perfect one
@@ -42,6 +46,7 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The garage: the bike is lit well and nothing covers it
 - [ ] Settings: the sliders follow a thumb
 - [ ] Falling planks and coins look right
+- [ ] The horizon, the big sun and the beach behind the track stay put and do not flicker
 - [ ] Each world looks right: canyon, snow, factory and volcano, with snow and ash
 - [ ] Warnings are seen in time: presses, falling icicles and rocks, dynamite
 - [ ] Moving platforms, trains and lifts feel fair to land on

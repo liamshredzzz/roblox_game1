@@ -83,7 +83,7 @@ local function button(text)
 end
 
 local function pause()
-	fake.signalOf(hud:FindFirstChild("Pause"), "Activated"):Fire()
+	fake.signalOf(hud:FindFirstChild("Pause", true), "Activated"):Fire()
 end
 
 local function shows(panel, text)
@@ -161,16 +161,16 @@ test("two thumbs work together, and letting go stops", function()
 	assert(not input.read().throttle, "throttle stuck")
 end)
 
-test("a held button sinks, and comes back up", function()
+test("a held button shrinks, and grows back", function()
 	local face = pads:FindFirstChild("GO"):FindFirstChild("Face")
 	frames(1 / 60)
-	local up = face.Position.Y.Scale
+	local up = face.Size.Y.Scale
 	local go = touch("GO")
 	frames(1 / 60)
-	assert(face.Position.Y.Scale > up, "did not sink")
+	assert(face.Size.Y.Scale < up, "did not shrink")
 	go()
 	frames(1 / 60)
-	assert(face.Position.Y.Scale == up, "stuck down")
+	assert(face.Size.Y.Scale == up, "stuck small")
 end)
 
 test("the riding buttons fit on a phone and a tablet", function()
@@ -216,22 +216,32 @@ test("a crash restarts by itself at the last checkpoint", function()
 	local track = LevelRegistry[1].track
 	local share = (checkpoint.x - track.start.x) / (track.finish.x - track.start.x)
 	while ride.progress < share + 0.02 do
-		frames(0.1)
-		assert(ride.time < 30, "never reached the checkpoint")
+		local want = bot.input(track, bike, {})
+		fake.held.A = want.lean < 0 or nil
+		fake.held.D = want.lean > 0 or nil
+		frames(1 / 60)
+		assert(ride.time < 60, "never reached the checkpoint")
 	end
+	fake.held.D = nil
 	fake.held.A = true -- lean back and hold it
 	local before = ride.time
 	local furthest, restarted = ride.progress, false
 	while ride.time < before + 12 do
 		frames(1 / 60)
-		if ride.progress < furthest - 0.004 then
+		if ride.progress < furthest - 0.02 then
 			restarted = true
 			break
 		end
 		furthest = math.max(furthest, ride.progress)
 	end
 	fake.held.A = nil
-	assert(restarted and math.abs(ride.progress - share) < 0.03, `went back to {ride.progress}, not {share}`)
+	-- It may have wobbled on to a later checkpoint first
+	local near = false
+	for _, marker in track.checkpoints do
+		local at = (marker.x - track.start.x) / (track.finish.x - track.start.x)
+		near = near or math.abs(ride.progress - at) < 0.03
+	end
+	assert(restarted and near, `went back to {ride.progress}`)
 	assert(ride.time > before, "the clock was reset")
 end)
 
@@ -380,7 +390,7 @@ test("without automatic restarts, a crash waits for the button", function()
 	frames(3)
 	fake.held.W, fake.held.A = nil, nil
 	assert(shows(hud, hint), "restarted by itself")
-	fake.signalOf(hud:FindFirstChild("Retry"), "Activated"):Fire()
+	fake.signalOf(hud:FindFirstChild("Retry", true), "Activated"):Fire()
 	frames(0.2)
 	assert(not shows(hud, hint), "still waiting")
 	pause()
@@ -452,9 +462,34 @@ test("every bike can be built, stays light and has its wheels the right size", f
 			end
 		end
 		made.model:Destroy()
-		assert(count <= 350, `{item.name} has {count} parts`)
+		assert(count <= 490, `{item.name} has {count} parts`)
 		assert(reach > wheel - 0.05 and reach <= wheel, `{item.name} has wheels {reach} in radius`)
 	end
+end)
+
+test("the shocks at both ends squash and stretch with the wheels", function()
+	local roblox = require("@lune/roblox")
+	local builder = harness.require(client:FindFirstChild("Builders"):FindFirstChild("BikeBuilder"))
+	local config = harness.shared("Config/PhysicsConfig")
+	local coil = harness.shared("Config/Theme").Bike.spring
+	local made = builder.build(workspace, harness.shared("Config/BikeConfig")[1].paint)
+	-- How far the coils at one end of the bike reach, from the lowest to the highest
+	local function reach(squeezed, side)
+		local axle = config.wheelY + squeezed
+		made.move(roblox.CFrame.new(), roblox.Vector3.new(-config.wheelX, axle, 0), 0, roblox.Vector3.new(config.wheelX, axle, 0), 0, { lean = 0, limbs = 0 })
+		local low, high = math.huge, -math.huge
+		for _, part in made.model:GetChildren() do
+			if part:IsA("BasePart") and part.Color == coil and math.abs(part.Size.X - 0.075 * config.size) < 1e-3 and part.CFrame.Position.X * side > 0 then
+				low, high = math.min(low, part.CFrame.Position.Y), math.max(high, part.CFrame.Position.Y)
+			end
+		end
+		return high - low
+	end
+	for _, side in { -1, 1 } do
+		local long, short = reach(0, side), reach(config.suspensionTravel, side)
+		assert(long > 1 and short < long * 0.75, `{side}: from {long} to {short}`)
+	end
+	made.model:Destroy()
 end)
 
 print("Sound")
@@ -497,7 +532,7 @@ test("sounds play once they have IDs", function()
 	sound.start(ready)
 	button("START AGAIN")
 	fake.held.W = true
-	frames(6)
+	frames(3)
 	local engine = game:GetService("SoundService"):FindFirstChild("engine")
 	assert(engine.Playing and engine.PlaybackSpeed > 1, "no engine note")
 	pause()

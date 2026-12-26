@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local BuildInfo = require(ReplicatedStorage.Shared.BuildInfo)
 local FormatTime = require(ReplicatedStorage.Shared.Utilities.FormatTime)
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
+local SoundController = require(script.Parent.Parent.Controllers.SoundController)
 local StarRating = require(ReplicatedStorage.Shared.Rules.StarRating)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UI = require(script.Parent.UIComponents)
@@ -32,6 +33,7 @@ local target: TextLabel
 local stars: UI.Stars
 local progress: Frame
 local hint: TextLabel
+local hintPaint: Frame
 local levelName: TextLabel
 local coins: TextLabel
 local overlay: Frame
@@ -40,58 +42,90 @@ local level: LevelRegistry.Level
 local hints = true
 local startHint = ""
 
-local function iconButton(parent: Instance, position: UDim2, anchor: Vector2, run: () -> ()): TextButton
-	local button = UI.button(parent, "", 1, UDim2.fromOffset(BUTTON, BUTTON), Theme.Button.slate)
-	button.AnchorPoint = anchor
-	button.Position = position
+local function iconButton(parent: Instance, x: number, run: () -> ()): TextButton
+	local button = Instance.new("TextButton")
+	button.BackgroundTransparency = 1
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.Size = UDim2.fromOffset(BUTTON, BUTTON)
+	button.AnchorPoint = Vector2.new(1, 0)
+	button.Position = UDim2.new(1, x, 0, 0)
+	button.ZIndex = 3
+	button.Parent = parent
 	button.Activated:Connect(function()
+		SoundController.play("click")
 		run()
 	end)
 	return button
 end
 
+-- White letters on the paint
+local function write(parent: Instance, text: string, textSize: number, size: UDim2, position: UDim2): TextLabel
+	local label = UI.label(parent, text, textSize, size, position)
+	label.Font = Theme.Font.ride
+	label.TextColor3 = Theme.Ride.chalk
+	label.ZIndex = 3
+	return label
+end
+
+local function buildStopwatch(parent: Instance, position: UDim2)
+	local watch = UI.icon(parent, 38, position)
+	watch.ZIndex = 3
+	UI.box(watch, 0.5, 0.06, 0.26, 0.1, 0, Theme.Ride.chalk)
+	UI.box(watch, 0.5, 0.14, 0.1, 0.12, 0, Theme.Ride.chalk)
+	UI.box(watch, 0.84, 0.2, 0.16, 0.1, 45, Theme.Ride.chalk)
+	UI.dot(watch, 0.5, 0.58, 0.8, Theme.Ride.chalk)
+	UI.dot(watch, 0.5, 0.58, 0.62, Theme.Ride.ink)
+	UI.box(watch, 0.5, 0.48, 0.07, 0.24, 0, Theme.Ride.chalk)
+	UI.box(watch, 0.57, 0.62, 0.07, 0.2, 135, Theme.Ride.chalk)
+end
+
 local function buildHud(gui: ScreenGui, actions: Actions)
 	local margin = Theme.Layout.margin
-	local gap = Theme.Layout.gap
 
-	local pause = iconButton(gui, UDim2.fromOffset(margin, margin), Vector2.zero, actions.pause)
-	pause.Name = "Pause"
-	local bars = UI.icon(UI.face(pause), 40, UDim2.fromScale(0.5, 0.52))
-	UI.bar(bars, 0.34, 0.5, 0.19, 0.6, 0, Theme.UI.cream)
-	UI.bar(bars, 0.66, 0.5, 0.19, 0.6, 0, Theme.UI.cream)
-
-	levelName = UI.label(gui, "", 18, UDim2.fromOffset(220, BUTTON), UDim2.fromOffset(margin + BUTTON + gap, margin))
+	local name = UI.brush(gui, UDim2.fromOffset(190, BUTTON))
+	name.Position = UDim2.fromOffset(4, 4)
+	levelName = write(name, "", 24, UDim2.new(1, -margin, 1, 0), UDim2.fromOffset(margin, 0))
 	levelName.TextXAlignment = Enum.TextXAlignment.Left
-	UI.outlineText(levelName, 2.5)
 
-	local again = iconButton(gui, UDim2.new(1, -margin, 0, margin), Vector2.new(1, 0), actions.retry)
+	-- Coins, and the two buttons
+	local tools = UI.brush(gui, UDim2.fromOffset(BUTTON * 2 + 84, BUTTON))
+	tools.AnchorPoint = Vector2.new(1, 0)
+	tools.Position = UDim2.new(1, -4, 0, 4)
+	local again = iconButton(tools, -4, actions.retry)
 	again.Name = "Retry"
-	local circle = UI.icon(UI.face(again), 40, UDim2.fromScale(0.5, 0.54))
-	UI.turnArrow(circle, 0.5, 0.5, 0.29, 0.13, -230, 50, Theme.UI.yellow)
-
-	local purse = UI.panel(gui, UDim2.fromOffset(78, 36), Theme.UI.navy, GLASS)
-	purse.AnchorPoint = Vector2.new(1, 0)
-	purse.Position = UDim2.new(1, -margin - BUTTON - gap, 0, margin + 8)
-	UI.coin(purse, 18, UDim2.fromOffset(19, 18))
-	coins = UI.label(purse, "0", 18, UDim2.new(1, -36, 1, 0), UDim2.fromOffset(34, 0))
+	UI.turnArrow(UI.icon(again, 36, UDim2.fromScale(0.5, 0.52)), 0.5, 0.5, 0.32, 0.15, -230, 50, Theme.Ride.chalk)
+	local pause = iconButton(tools, -4 - BUTTON, actions.pause)
+	pause.Name = "Pause"
+	local bars = UI.icon(pause, 36, UDim2.fromScale(0.5, 0.5))
+	UI.box(bars, 0.3, 0.5, 0.22, 0.8, 2, Theme.Ride.chalk)
+	UI.box(bars, 0.72, 0.5, 0.22, 0.8, -2, Theme.Ride.chalk)
+	local purse = UI.icon(tools, 24, UDim2.fromOffset(24, BUTTON / 2))
+	purse.ZIndex = 3
+	UI.coin(purse, 20, UDim2.fromScale(0.5, 0.5))
+	coins = write(tools, "0", 24, UDim2.fromOffset(40, BUTTON), UDim2.fromOffset(42, 0))
 	coins.TextXAlignment = Enum.TextXAlignment.Left
 
-	local timer = UI.panel(gui, UDim2.fromOffset(164, 66), Theme.UI.navy, GLASS)
+	local timer = UI.brush(gui, UDim2.fromOffset(196, 58))
 	timer.AnchorPoint = Vector2.new(0.5, 0)
-	timer.Position = UDim2.new(0.5, 0, 0, margin)
-	UI.outline(timer, Theme.UI.slate, 2)
-	clock = UI.label(timer, FormatTime(0), 26, UDim2.new(1, 0, 0, 36), UDim2.fromOffset(0, 4))
-	stars = UI.stars(timer, 18, UDim2.fromOffset(16, 41), Vector2.zero)
-	target = UI.label(timer, "", 14, UDim2.fromOffset(66, 18), UDim2.fromOffset(84, 41))
+	timer.Position = UDim2.new(0.5, 0, 0, 4)
+	buildStopwatch(timer, UDim2.fromOffset(28, 28))
+	clock = write(timer, FormatTime(0), 30, UDim2.fromOffset(136, 34), UDim2.fromOffset(54, 2))
+	clock.TextXAlignment = Enum.TextXAlignment.Left
+	stars = UI.stars(timer, 15, UDim2.fromOffset(56, 37), Vector2.zero)
+	stars.holder.ZIndex = 3
+	target = write(timer, "", 15, UDim2.fromOffset(66, 15), UDim2.fromOffset(114, 37))
 	target.TextXAlignment = Enum.TextXAlignment.Left
 
-	local bar = UI.panel(gui, UDim2.fromOffset(164, 8), Theme.UI.navy, GLASS)
+	local bar = UI.panel(gui, UDim2.fromOffset(150, 5), Theme.Ride.ink, GLASS)
 	bar.AnchorPoint = Vector2.new(0.5, 0)
-	bar.Position = UDim2.new(0.5, 0, 0, margin + 74)
-	progress = UI.panel(bar, UDim2.fromScale(0, 1), Theme.UI.yellow)
+	bar.Position = UDim2.new(0.5, 0, 0, 72)
+	progress = UI.panel(bar, UDim2.fromScale(0, 1), Theme.Ride.paint)
 
-	hint = UI.label(gui, "", 22, UDim2.new(1, 0, 0, 30), UDim2.new(0, 0, 0, margin + 96))
-	UI.outlineText(hint, 2.5)
+	hintPaint = UI.brush(gui, UDim2.fromOffset(500, 40))
+	hintPaint.AnchorPoint = Vector2.new(0.5, 0)
+	hintPaint.Position = UDim2.new(0.5, 0, 0, 90)
+	hint = write(hintPaint, "", 22, UDim2.fromScale(1, 1), UDim2.new())
 end
 
 local function buildPause(gui: ScreenGui, actions: Actions)
@@ -121,7 +155,7 @@ local function buildPause(gui: ScreenGui, actions: Actions)
 		end)
 	end
 
-	UI.label(card, `Phase 4 test, version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
+	UI.label(card, `Version {BuildInfo.version}`, 13, UDim2.new(1, 0, 0, 18), UDim2.new(0, 0, 1, -24))
 end
 
 function GameplayHUD.setLevel(newLevel: LevelRegistry.Level)
@@ -132,7 +166,7 @@ end
 function GameplayHUD.update(time: number, amount: number, started: boolean, collected: number, waiting: boolean)
 	clock.Text = FormatTime(time)
 	progress.Size = UDim2.fromScale(amount, 1)
-	hint.Visible = waiting or (hints and not started)
+	hintPaint.Visible = waiting or (hints and not started)
 	hint.Text = if waiting then "Tap the round arrow to ride again" else startHint
 	coins.Text = tostring(collected)
 
@@ -160,7 +194,7 @@ function GameplayHUD.start(parent: Instance, actions: Actions)
 	hud = UI.screen("HUD", 2, Enum.ScreenInsets.CoreUISafeInsets, parent)
 	buildHud(hud, actions)
 	startHint = if UserInputService.TouchEnabled
-		then "Hold GO to ride. Lean in the air to flip!"
+		then "Hold the right arrow to ride. Lean in the air to flip!"
 		else "W to go, S to brake, A and D to lean. R to retry, P to pause."
 
 	buildPause(UI.screen("PauseScreen", 5, Enum.ScreenInsets.None, parent), actions)

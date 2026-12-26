@@ -2,8 +2,6 @@
 -- Every motorcycle: its colours, painted graphics, the rider's matching gear and
 -- how to get it. They all ride exactly the same; only their looks differ.
 
-local Theme = require(script.Parent.Theme)
-
 local hex = Color3.fromHex
 
 -- The shapes are in BikeParts.
@@ -45,11 +43,18 @@ local bikes: { Bike } = {
 		id = "rookie",
 		name = "Rookie",
 		paint = {
-			body = Theme.Bike.body,
-			highlight = Theme.Bike.highlight,
-			shadow = Theme.Bike.shadow,
+			body = hex("#E8391D"),
+			highlight = hex("#F3F1EC"),
+			shadow = hex("#A62413"),
 			graphic = "stripes",
 			graphicColor = hex("#FFF8E8"),
+			gear = {
+				helmet = hex("#EC4A20"),
+				helmetAccent = hex("#8BE234"),
+				jersey = hex("#EC4A20"),
+				jerseyAccent = hex("#8D97A0"),
+				pants = hex("#D93A18"),
+			},
 		},
 		price = 0,
 	},

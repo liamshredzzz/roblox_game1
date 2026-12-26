@@ -14,7 +14,7 @@ export type StuntCounts = {
 
 -- What a device says about a finished run. The server checks all of it.
 export type FinishClaim = {
-	time: number,
+	time: number, -- by the clock, before anything is taken off for flips
 	coins: { number }, -- which coins on the track were collected
 	stunts: StuntCounts,
 }

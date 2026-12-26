@@ -13,6 +13,7 @@ local DemoRider = require(script.Parent.DemoRider)
 local EffectsController = require(script.Parent.EffectsController)
 local EnvironmentBuilder = require(script.Parent.Parent.Builders.EnvironmentBuilder)
 local FixedStepper = require(Shared.Physics.FixedStepper)
+local FlipBonus = require(Shared.Rules.FlipBonus)
 local GameConfig = require(Shared.Config.GameConfig)
 local InputController = require(script.Parent.InputController)
 local LevelBuilder = require(script.Parent.Parent.Builders.LevelBuilder)
@@ -27,18 +28,20 @@ local TrackBuilder = require(Shared.Levels.TrackBuilder)
 
 local NO_INPUT: MotorcycleSimulation.Input = { throttle = false, brake = false, lean = 0 }
 local COAST: MotorcycleSimulation.Input = { throttle = false, brake = true, lean = 0 }
-local RIDER_RADIUS = 0.9
-local COIN_REACH = 3.4
+local SIZE = PhysicsConfig.size
+local RIDER_RADIUS = 0.9 * SIZE
+local COIN_REACH = 3.4 * SIZE
 -- A landing earns a "NICE LANDING!" after this long in the air, if it is gentle
 -- and nothing better is said about the jump.
 local NICE_AIR_SECONDS = 0.75
 local NICE_LANDING_SPEED = 30
 local NICE_WAIT = 0.35
 
-type Rider = { x: number, y: number, angle: number, vx: number, vy: number, spin: number }
+-- The rider or a wheel, tumbling by itself after a crash
+type Loose = { x: number, y: number, angle: number, vx: number, vy: number, spin: number, radius: number }
 
 export type Ride = {
-	time: number,
+	time: number, -- with the time won by flips taken off
 	started: boolean,
 	finished: boolean,
 	paused: boolean,
@@ -75,7 +78,9 @@ local lastGround = 0
 local stepper: FixedStepper.Stepper
 local reached = 0 -- the last checkpoint passed
 local sinceCrash = 0
-local thrown: Rider? = nil
+local thrown: Loose? = nil
+local wheels: { Loose } = {} -- rear and front, once they have come off
+local won = 0 -- seconds taken off the clock by flips
 local lean = 0
 local collected: { number } = {}
 local isCollected: { [number]: boolean } = {}
@@ -89,6 +94,7 @@ local function spawnAt(marker: TrackBuilder.Marker)
 	stepper = FixedStepper.new(state)
 	sinceCrash = 0
 	thrown = nil
+	table.clear(wheels)
 	lean = 0
 	lastAirTime = 0
 	niceLandingIn = 0
@@ -116,6 +122,7 @@ function RideController.restart()
 	ride.coins = 0
 	ride.progress = 0
 	ride.time = 0
+	won = 0
 	ride.started = false
 	ride.finished = false
 	ride.paused = false
@@ -130,23 +137,40 @@ end
 local function throwRider()
 	local cos, sin = math.cos(state.angle), math.sin(state.angle)
 	thrown = {
-		x = state.x - 0.2 * cos - 1.6 * sin,
-		y = state.y - 0.2 * sin + 1.6 * cos,
+		x = state.x + SIZE * (PhysicsConfig.riderX * cos - PhysicsConfig.riderY * sin),
+		y = state.y + SIZE * (PhysicsConfig.riderX * sin + PhysicsConfig.riderY * cos),
 		angle = state.angle,
 		vx = math.clamp(state.vx * 0.6, -35, 35),
 		vy = math.max(state.vy * 0.3, 0) + 24,
 		spin = if state.vx >= 0 then -7 else 7,
+		radius = RIDER_RADIUS,
 	}
 end
 
--- The rider tumbles as a single bouncing ball. This is only for show.
-local function moveRider(rider: Rider, dt: number)
+-- One wheel goes on ahead and the other bounces up and back.
+local function loseWheels()
+	local cos, sin = math.cos(state.angle), math.sin(state.angle)
+	for index, wheel in { state.rear, state.front } do
+		wheels[index] = {
+			x = state.x + wheel.x * cos - wheel.y * sin,
+			y = state.y + wheel.x * sin + wheel.y * cos,
+			angle = state.angle + wheel.spin,
+			vx = math.clamp(state.vx * 0.5, -30, 30) + (if index == 1 then -16 else 18),
+			vy = math.max(state.vy * 0.3, 0) + (if index == 1 then 38 else 28),
+			spin = if index == 1 then 9 else -14,
+			radius = PhysicsConfig.wheelRadius,
+		}
+	end
+end
+
+-- Each tumbles as a single bouncing ball. This is only for show.
+local function moveLoose(rider: Loose, dt: number)
 	rider.vy -= PhysicsConfig.gravity * dt
 	rider.x += rider.vx * dt
 	rider.y += rider.vy * dt
 	rider.angle += rider.spin * dt
 	local contacts =
-		CollisionGeometry.query(geometry, rider.x, rider.y, RIDER_RADIUS, state)
+		CollisionGeometry.query(geometry, rider.x, rider.y, rider.radius, state)
 	for _, contact in contacts do
 		rider.x += contact.nx * contact.depth
 		rider.y += contact.ny * contact.depth
@@ -162,24 +186,29 @@ end
 local function say(text: string)
 	niceLandingIn = 0
 	if not ride.demo then
-		EffectsController.words(text, state.x + 4, state.y + 6)
+		EffectsController.words(text, state.x + 4, state.y + 6 * SIZE)
 		SoundController.play("stunt")
 	end
 end
 
 local function handleEvents()
-	local wheelY = state.y - 2
+	local wheelY = state.y - MotorcycleSimulation.REST_HEIGHT
 	for _, event in state.events do
 		if event.kind == "crash" then
 			sinceCrash = 0
 			throwRider()
 			niceLandingIn = 0
-			EffectsController.crash(state.x, state.y)
+			if event.reason == "fell" then
+				EffectsController.splash(state.x, state.y + 4)
+			else
+				loseWheels()
+				EffectsController.crash(state.x, state.y)
+			end
 			if not ride.demo then
 				local fell = event.reason == "fell"
 				CameraController.shake(1)
 				SoundController.play(if fell then "fall" else "crash")
-				EffectsController.words(if fell then "OOPS!" else "CRASH!", state.x, state.y + 6, Theme.UI.red)
+				EffectsController.words(if fell then "OOPS!" else "CRASH!", state.x, state.y + 6 * SIZE, Theme.UI.red)
 			end
 		elseif event.kind == "land" then
 			if event.speed > 12 then
@@ -203,7 +232,12 @@ local function handleEvents()
 			if event.turns > 2 then
 				name = `{event.turns}X FLIP!`
 			end
-			say(name .. " +SPEED")
+			local bonus = FlipBonus.forTurns(event.turns)
+			if ride.started and not ride.finished then
+				won += bonus
+				ride.time -= bonus
+			end
+			say(string.format("%s -%.1f SEC", name, bonus))
 			EffectsController.celebrate(state.x, state.y + 3)
 		elseif event.kind == "bigAir" then
 			stunts.bigAir += 1
@@ -223,7 +257,7 @@ end
 
 local function collectCoins()
 	-- Measured from the middle of the bike and rider
-	local x, y = state.x, state.y + 0.6
+	local x, y = state.x, state.y + 0.6 * SIZE
 	for index, coin in track.coins do
 		if not isCollected[index] and math.abs(coin.x - x) < COIN_REACH then
 			if (coin.x - x) ^ 2 + (coin.y - y) ^ 2 < COIN_REACH ^ 2 then
@@ -269,7 +303,7 @@ local function checkProgress()
 			EffectsController.celebrate(finish.x + 2, finish.y + 6)
 			if not ride.demo then
 				SoundController.play("finish")
-				listeners.finish({ time = ride.time, coins = collected, stunts = stunts })
+				listeners.finish({ time = ride.time + won, coins = collected, stunts = stunts })
 			end
 		end
 	end
@@ -293,20 +327,32 @@ local function draw(dt: number)
 	if thrown then
 		riderCFrame = CFrame.new(thrown.x, thrown.y, 0) * CFrame.Angles(0, 0, thrown.angle)
 	end
+	-- Loose wheels are placed relative to the bike, like any others.
+	local rearX, rearY, rearSpin = pose.rearX, pose.rearY, pose.rearSpin
+	local frontX, frontY, frontSpin = pose.frontX, pose.frontY, pose.frontSpin
+	if #wheels == 2 then
+		local cos, sin = math.cos(pose.angle), math.sin(pose.angle)
+		local function seen(wheel: Loose): (number, number, number)
+			local dx, dy = wheel.x - x, wheel.y - y
+			return dx * cos + dy * sin, dy * cos - dx * sin, wheel.angle - pose.angle
+		end
+		rearX, rearY, rearSpin = seen(wheels[1])
+		frontX, frontY, frontSpin = seen(wheels[2])
+	end
 	bike.move(
 		CFrame.new(x, y, 0) * CFrame.Angles(0, 0, pose.angle),
-		Vector3.new(pose.rearX, pose.rearY, 0),
-		pose.rearSpin,
-		Vector3.new(pose.frontX, pose.frontY, 0),
-		pose.frontSpin,
+		Vector3.new(rearX, rearY, 0),
+		rearSpin,
+		Vector3.new(frontX, frontY, 0),
+		frontSpin,
 		{ lean = lean, limbs = if thrown then 1 else 0, thrown = riderCFrame }
 	)
 
 	if state.rear.grounded and held.throttle and math.abs(state.vx) > 3 then
 		local cos, sin = math.cos(pose.angle), math.sin(pose.angle)
-		local footX, footY = pose.rearX - 0.5, pose.rearY - PhysicsConfig.wheelRadius + 0.2
+		local footX, footY = pose.rearX - 0.5 * SIZE, pose.rearY - PhysicsConfig.wheelRadius + 0.2
 		local chain = TrackBuilder.surface(track, x)
-		local wood = chain ~= nil and chain.style == "wood"
+		local wood = chain ~= nil and (chain.style == "wood" or chain.style == "hanging")
 		EffectsController.ride(x + footX * cos - footY * sin, y + footX * sin + footY * cos, wood, dt)
 	end
 end
@@ -352,7 +398,10 @@ function RideController.update(dt: number)
 
 		if state.crashed then
 			if thrown then
-				moveRider(thrown, math.min(dt, 1 / 30))
+				moveLoose(thrown, math.min(dt, 1 / 30) * PhysicsConfig.pace)
+			end
+			for _, wheel in wheels do
+				moveLoose(wheel, math.min(dt, 1 / 30) * PhysicsConfig.pace)
 			end
 			sinceCrash += dt
 			if sinceCrash >= GameConfig.Ride.restartSeconds and (autoRestart or ride.demo or ride.finished) then
@@ -396,7 +445,7 @@ end
 
 -- Something fell to bits, or blew up.
 local function burst(look: TrackBuilder.Look, x: number, y: number)
-	if look == "tnt" then
+	if look == "tnt" or look == "charge" then
 		EffectsController.explode(x, y)
 		if not ride.demo then
 			CameraController.shake(0.6)

@@ -11,7 +11,7 @@ local Sim = harness.shared("Physics/MotorcycleSimulation")
 local TrackBuilder = harness.shared("Levels/TrackBuilder")
 
 local CELL = 16
-local RIDEABLE = { plank = true, platform = true, cart = true, lift = true, carriage = true, gear = true, piston = true }
+local RIDEABLE = { plank = true, platform = true, cart = true, lift = true, carriage = true, gear = true, piston = true, seesaw = true, boat = true }
 
 -- Pieces of track and things to ride on, sorted by place, for each track once.
 local maps = {}
@@ -68,7 +68,7 @@ local function slopeAt(track, x, time, touched, below)
 	if time then
 		for _, item in map.movers[cell] or {} do
 			local obstacle = item.obstacle
-			local dx, dy = Motion.pose(obstacle.motion, time, touched[item.number])
+			local dx, dy, turn = Motion.pose(obstacle.motion, time, touched[item.number])
 			local localX = x - obstacle.x - dx
 			local points = obstacle.points
 			if obstacle.look == "gear" then
@@ -81,8 +81,13 @@ local function slopeAt(track, x, time, touched, below)
 				end
 				continue
 			end
+			local cos, sin = math.cos(turn), math.sin(turn)
 			for index = 1, #points - 1 do
 				local a, b = points[index], points[index + 1]
+				if turn ~= 0 then
+					a = { x = a.x * cos - a.y * sin, y = a.x * sin + a.y * cos }
+					b = { x = b.x * cos - b.y * sin, y = b.x * sin + b.y * cos }
+				end
 				if b.x <= a.x then
 					break -- the outline is clockwise, so the top comes first
 				end
@@ -100,7 +105,7 @@ end
 bot.slopeAt = slopeAt
 
 local function landingSlope(track, state)
-	local x, y, vy = state.x, state.y - 2, state.vy
+	local x, y, vy = state.x, state.y - Sim.REST_HEIGHT, state.vy
 	local moving = next(mapOf(track).movers) ~= nil
 	for tick = 1, 240 do
 		x += state.vx / 60
@@ -128,7 +133,7 @@ function bot.input(track, state, options)
 		if options.flips then
 			if not state.plan then
 				-- Backward turns that fit, with time to spare for the landing
-				local fit = math.floor(((left - 0.35) * config.airSpinSpeed - error) / (2 * math.pi))
+				local fit = math.floor(((left - 0.25 - config.airSpinSpeed / config.airSpinAcceleration) * config.airSpinSpeed - error) / (2 * math.pi))
 				state.plan = math.clamp(fit, 0, options.flips)
 				state.goal = state.angle + error + 2 * math.pi * state.plan
 			end
@@ -136,7 +141,9 @@ function bot.input(track, state, options)
 				error = state.goal - state.angle
 			end
 		end
-		local want = error * 6 - state.spin
+		-- As fast as can still be stopped in time
+		local most = math.sqrt(1.5 * config.airSpinAcceleration * math.abs(error))
+		local want = math.clamp(error * 6, -most, most) - state.spin
 		if want > 0.6 then
 			input.lean = -1
 		elseif want < -0.6 then
@@ -158,7 +165,8 @@ end
 
 -- Looking ahead ----------------------------------------------------------------
 
-local LOOK = 3.2 -- seconds
+local STEP = config.pace / 60
+local LOOK = 3.2 -- simulation seconds, like every time here
 local AGAIN = 0.8 -- seconds until a clear way ahead is checked again
 local RETRY = 0.1
 
@@ -166,7 +174,7 @@ local RETRY = 0.1
 function bot.needsPlan(track)
 	for _, obstacle in track.obstacles do
 		local kind = obstacle.motion.kind
-		if kind ~= "still" and kind ~= "collapse" then
+		if kind ~= "still" and kind ~= "collapse" and kind ~= "tip" and obstacle.look ~= "charge" then
 			return true
 		end
 	end
@@ -195,15 +203,15 @@ end
 -- last value says whether the bike is still getting somewhere.
 local function lasts(track, geometry, state, options, choice, seconds)
 	local copy = copyState(state)
-	for tick = 1, LOOK * 60 do
+	for tick = 1, LOOK / STEP do
 		local input = bot.input(track, copy, options)
-		if tick <= seconds * 60 then
+		if tick * STEP <= seconds then
 			pedal(input, copy, choice)
 		end
 		Sim.tick(copy, geometry, input)
 		table.clear(copy.events)
 		if copy.crashed or copy.y < TrackBuilder.fallHeight(track, copy.x) then
-			return tick / 60
+			return tick * STEP
 		end
 		if track.finish and copy.x > track.finish.x then
 			break

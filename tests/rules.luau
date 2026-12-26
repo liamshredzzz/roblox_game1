@@ -100,6 +100,14 @@ test("silly stunt counts are cut down", function()
 	assert(many.frontFlip + many.bigAir <= 28, "more stunts than fit in the ride")
 end)
 
+test("every landed flip takes half a second off, within reason", function()
+	local flips = { frontFlip = 1, backFlip = 2, doubleFlip = 1, wheelie = 3, bigAir = 2 }
+	local verdict = RunJudge.finish(ridden(25), claim(25, {}, flips), 125)
+	assert(verdict.time == 22.5, `took {verdict.time}`)
+	local cheat = RunJudge.finish(ridden(25), claim(25, {}, { doubleFlip = 900 }), 125)
+	assert(cheat.time >= 15 - 1e-6, `flipped the time down to {cheat.time}`)
+end)
+
 print("Rewards")
 
 local function award(who, time, pickups, stunts, number)
@@ -118,7 +126,7 @@ test("a replay earns 10, and stars only once", function()
 	award(who, 60)
 	assert(who.coins == 70, "one star")
 	assert(award(who, 40).reward.total == 30, "one more star and a replay")
-	local slower = award(who, 50)
+	local slower = award(who, 55)
 	assert(slower.reward.total == 10 and not slower.newBest and slower.best == 40 and slower.stars == 1)
 	assert(who.levels[1].stars == 2, "lost a star")
 end)

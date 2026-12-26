@@ -11,6 +11,8 @@ local harness = require("./harness")
 local Sim = harness.shared("Physics/MotorcycleSimulation")
 local TrackBuilder = harness.shared("Levels/TrackBuilder")
 
+local size = harness.shared("Config/PhysicsConfig").size
+
 local rider = {}
 
 function rider.ride(track, style, seed, from, limit, options)
@@ -81,7 +83,7 @@ function rider.ride(track, style, seed, from, limit, options)
 			end
 		end
 		for index, coin in track.coins do
-			if not taken[index] and (coin.x - state.x) ^ 2 + (coin.y - state.y - 0.6) ^ 2 < 3.4 ^ 2 then
+			if not taken[index] and (coin.x - state.x) ^ 2 + (coin.y - state.y - 0.6 * size) ^ 2 < (3.4 * size) ^ 2 then
 				taken[index] = true
 				result.coins += 1
 			end
