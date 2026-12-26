@@ -12,7 +12,7 @@ local STAGE = Vector2.new(400, 372)
 local PULSE = TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
 local NOTICE_SECONDS = 2
 
-export type Actions = { play: () -> (), garage: () -> (), settings: () -> () }
+export type Actions = { play: () -> (), garage: () -> (), shop: () -> (), settings: () -> () }
 
 local MainMenu = {}
 
@@ -172,6 +172,8 @@ function MainMenu.start(parent: Instance, actions: Actions)
 				actions.garage()
 			elseif name == "SETTINGS" then
 				actions.settings()
+			elseif name == "SHOP" then
+				actions.shop()
 			else
 				MainMenu.notify(`{name:sub(1, 1)}{name:sub(2):lower()} opens in a later update`)
 			end

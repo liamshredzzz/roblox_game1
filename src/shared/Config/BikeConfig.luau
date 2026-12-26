@@ -5,7 +5,7 @@
 local hex = Color3.fromHex
 
 -- The shapes are in BikeParts.
-export type Graphic = "stripes" | "bolt" | "flames" | "stars" | "hazard" | "circuit" | "shards" | "crown"
+export type Graphic = "stripes" | "bolt" | "flames" | "stars" | "hazard" | "circuit" | "shards" | "crown" | "wings" | "ghost" | "grid" | "chevrons"
 
 -- What the rider wears. Anything left out keeps its usual colour from Theme.
 export type Gear = {
@@ -25,6 +25,10 @@ export type Paint = {
 	graphic: Graphic,
 	graphicColor: Color3?, -- the highlight colour, if left out
 	glow: boolean?, -- the graphics light up
+	rimGlow: boolean?, -- and so do the wheels
+	tire: Color3?,
+	outline: Color3?,
+	tail: boolean?, -- rags stream from the back
 	gear: Gear?,
 }
 
@@ -35,7 +39,7 @@ export type Bike = {
 	price: number?, -- in earned coins
 	world: number?, -- or: free for finishing every level of this world
 	level: number?, -- or: free for finishing this level
-	premium: string?, -- or: sold for Robux later, with this shown instead of a price
+	shop: string?, -- or: this item from ShopConfig
 }
 
 local bikes: { Bike } = {
@@ -234,16 +238,17 @@ local bikes: { Bike } = {
 				pants = hex("#1C2266"),
 			},
 		},
-		premium = "Coming with the shop",
+		shop = "galaxyBike",
 	},
 	{
 		id = "neonCircuit",
-		name = "Neon Circuit",
+		name = "Neon",
 		paint = {
 			body = hex("#15191F"),
 			highlight = hex("#2DF0FF"),
 			shadow = hex("#242C36"),
-			rim = hex("#2BB8C9"),
+			rim = hex("#2DF0FF"),
+			rimGlow = true,
 			glow = true,
 			graphic = "circuit",
 			graphicColor = hex("#2DF0FF"),
@@ -255,7 +260,7 @@ local bikes: { Bike } = {
 				pants = hex("#15191F"),
 			},
 		},
-		premium = "Coming with the shop",
+		shop = "neonBike",
 	},
 	{
 		id = "royalFlame",
@@ -275,7 +280,97 @@ local bikes: { Bike } = {
 				pants = hex("#2B2A2E"),
 			},
 		},
-		premium = "Coming with VIP",
+		shop = "vipBike",
+	},
+	{
+		id = "golden",
+		name = "Golden",
+		paint = {
+			body = hex("#F5B414"),
+			highlight = hex("#FFE07A"),
+			shadow = hex("#1D1812"),
+			rim = hex("#FFD34D"),
+			frame = hex("#1D1812"),
+			glow = true,
+			graphic = "wings",
+			graphicColor = hex("#FFF7D6"),
+			gear = {
+				helmet = hex("#1D1812"),
+				helmetAccent = hex("#F5B414"),
+				jersey = hex("#1D1812"),
+				jerseyAccent = hex("#F5B414"),
+				pants = hex("#2A2319"),
+			},
+		},
+		shop = "goldenBike",
+	},
+	{
+		id = "ghost",
+		name = "Ghost",
+		paint = {
+			body = hex("#DCF5FF"),
+			highlight = hex("#FFFFFF"),
+			shadow = hex("#8CCFE6"),
+			rim = hex("#8CF3FF"),
+			rimGlow = true,
+			frame = hex("#A9DCEC"),
+			tire = hex("#5C8FA8"),
+			outline = hex("#3C7F9C"),
+			tail = true,
+			graphic = "ghost",
+			graphicColor = hex("#7FD6F0"),
+			gear = {
+				helmet = hex("#F2FCFF"),
+				helmetAccent = hex("#7FD6F0"),
+				jersey = hex("#C5ECF9"),
+				jerseyAccent = hex("#FFFFFF"),
+				pants = hex("#8CCFE6"),
+			},
+		},
+		shop = "ghostBike",
+	},
+	{
+		id = "cyber",
+		name = "Cyber",
+		paint = {
+			body = hex("#F0F2FF"),
+			highlight = hex("#FF2BD6"),
+			shadow = hex("#33206E"),
+			rim = hex("#FF2BD6"),
+			rimGlow = true,
+			frame = hex("#33206E"),
+			glow = true,
+			graphic = "grid",
+			graphicColor = hex("#FF2BD6"),
+			gear = {
+				helmet = hex("#F0F2FF"),
+				helmetAccent = hex("#FF2BD6"),
+				jersey = hex("#33206E"),
+				jerseyAccent = hex("#FF2BD6"),
+				pants = hex("#1E1442"),
+			},
+		},
+		shop = "cyberBike",
+	},
+	{
+		id = "trailblazer",
+		name = "Trailblazer",
+		paint = {
+			body = hex("#14B8A0"),
+			highlight = hex("#FF8A2B"),
+			shadow = hex("#0C5F5C"),
+			frame = hex("#0C5F5C"),
+			graphic = "chevrons",
+			graphicColor = hex("#FFF3DC"),
+			gear = {
+				helmet = hex("#FF8A2B"),
+				helmetAccent = hex("#14B8A0"),
+				jersey = hex("#14B8A0"),
+				jerseyAccent = hex("#FFF3DC"),
+				pants = hex("#0C4A4A"),
+			},
+		},
+		shop = "starterBike",
 	},
 }
 

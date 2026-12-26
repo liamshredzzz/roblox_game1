@@ -19,6 +19,7 @@ type Session = {
 	userId: number,
 	visit: string,
 	profile: Net.Profile?, -- nil until loaded
+	temporary: boolean, -- true if the real save could not be read
 }
 
 local ProfileService = {}
@@ -27,11 +28,38 @@ local sessions: { [Player]: Session } = {}
 local store: SaveStore.Store? = nil
 local leaving = 0 -- final saves still under way
 local onLoaded: (Player, Net.Profile) -> ()
+local onChanged: (Player, Net.Profile) -> ()
 
 -- Nil while the player's save is still loading.
 function ProfileService.get(player: Player): Net.Profile?
 	local session = sessions[player]
 	return if session then session.profile else nil
+end
+
+-- Waits for the player's save. Nil if they leave first, or if it could not be read,
+-- in which case nothing that was paid for may be put in it.
+function ProfileService.await(player: Player): Net.Profile?
+	local session = sessions[player]
+	while session and not session.profile and sessions[player] == session do
+		task.wait(0.25)
+	end
+	if not session or sessions[player] ~= session then
+		return nil
+	end
+	return if session.temporary and not RunService:IsStudio() then nil else session.profile
+end
+
+-- Saves at once. Returns true only when everything in the profile is safely stored.
+-- Studio has no saves, and its purchases are not real, so there it always is.
+function ProfileService.persist(player: Player): boolean
+	if RunService:IsStudio() then
+		return true
+	end
+	local session, target = sessions[player], store
+	if not session or not session.profile or session.temporary or not target then
+		return false
+	end
+	return SaveStore.save(target, session.userId, session.visit, session.profile, false)
 end
 
 local function autosave(player: Player, session: Session, profile: Net.Profile, target: SaveStore.Store)
@@ -43,7 +71,7 @@ local function autosave(player: Player, session: Session, profile: Net.Profile, 
 		local saved = SaveStore.save(target, session.userId, session.visit, profile, false)
 		if saved ~= profile.saving and sessions[player] == session then
 			profile.saving = saved -- so that the player can be told
-			onLoaded(player, profile)
+			onChanged(player, profile)
 		end
 	end
 end
@@ -58,7 +86,7 @@ local function join(player: Player)
 	if sessions[player] then
 		return
 	end
-	local session: Session = { userId = player.UserId, visit = HttpService:GenerateGUID(false), profile = nil }
+	local session: Session = { userId = player.UserId, visit = HttpService:GenerateGUID(false), profile = nil, temporary = false }
 	sessions[player] = session
 
 	local target = store
@@ -78,6 +106,7 @@ local function join(player: Player)
 		-- Let them ride, but never write this over the real save.
 		local temporary = SaveData.read({})
 		temporary.saving = false
+		session.temporary = true
 		session.profile = temporary
 		onLoaded(player, temporary)
 	end
@@ -87,7 +116,7 @@ local function leave(player: Player)
 	local session = sessions[player]
 	sessions[player] = nil
 	local target = store
-	if session and session.profile and target then
+	if session and session.profile and not session.temporary and target then
 		finalSave(session, session.profile, target)
 	end
 end
@@ -102,9 +131,10 @@ local function shutDown()
 	end
 end
 
--- loaded is called when a profile is ready, and when its saving status changes.
-function ProfileService.start(loaded: (Player, Net.Profile) -> ())
-	onLoaded = loaded
+-- loaded is called once a profile is ready, and changed when its saving status is
+-- no longer the same.
+function ProfileService.start(loaded: (Player, Net.Profile) -> (), changed: (Player, Net.Profile) -> ())
+	onLoaded, onChanged = loaded, changed
 	-- Testing in Studio must never touch real saves, so it has none.
 	if not RunService:IsStudio() then
 		local ok, found = pcall(function()

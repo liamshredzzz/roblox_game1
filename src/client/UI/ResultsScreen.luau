@@ -83,6 +83,7 @@ local function describe(reward: Net.Reward): string
 			{ name = "Coins", amount = reward.pickups },
 			{ name = "Stunts", amount = reward.stunts },
 			{ name = "World complete", amount = reward.world },
+			{ name = "2x Coins", amount = reward.double },
 		}
 	do
 		if item.amount > 0 then

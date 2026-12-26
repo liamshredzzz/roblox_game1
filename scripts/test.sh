@@ -19,7 +19,7 @@ fi
 # The suites do not depend on each other, so they run side by side. The levels
 # take the longest, so each world is a suite of its own.
 running=()
-suites=(physics "levels 1" "levels 2" "levels 3" "levels 4" "levels 5" difficulty rules client)
+suites=(physics "levels 1" "levels 2" "levels 3" "levels 4" "levels 5" difficulty rules shop client)
 for suite in "${suites[@]}"; do
 	read -r name world <<<"$suite"
 	lune run "tests/$name.luau" $world >"build/$suite.log" 2>&1 &
