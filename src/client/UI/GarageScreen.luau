@@ -10,14 +10,15 @@ local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UI = require(script.Parent.UIComponents)
 local WorldRegistry = require(ReplicatedStorage.Shared.Levels.WorldRegistry)
 
-local PANEL = Vector2.new(720, 168)
+local PANEL = Vector2.new(944, 168)
 local SWATCH = 44
 local SWATCH_GAP = 12
 
 export type Actions = {
-	show: (paint: BikeConfig.Paint) -> (),
+	show: (bike: BikeConfig.Bike) -> (),
 	buy: (id: string) -> (),
 	equip: (id: string) -> (),
+	shop: (item: string) -> (),
 	back: () -> (),
 }
 
@@ -42,7 +43,7 @@ local function requirement(bike: BikeConfig.Bike): string
 	elseif bike.level then
 		return `Finish level {bike.level}`
 	end
-	return bike.premium or ""
+	return ""
 end
 
 local function setButton(text: string, ready: boolean, run: (() -> ())?)
@@ -57,7 +58,7 @@ local function describe()
 	local owned = Progress.ownsBike(profile, bike)
 	name.Text = bike.name:upper()
 	if owned then
-		local riding = profile.bike == bike.id
+		local riding = Progress.riding(profile) == bike
 		status.Text = if riding then "You are riding this one" else "Yours"
 		if riding then
 			setButton("RIDING", false, nil)
@@ -74,6 +75,12 @@ local function describe()
 			else function()
 				actions.buy(bike.id)
 			end)
+	elseif bike.shop then
+		local item = bike.shop
+		status.Text = "Find it in the shop"
+		setButton("SEE IN SHOP", true, function()
+			actions.shop(item)
+		end)
 	else
 		status.Text = requirement(bike)
 		setButton("LOCKED", false, nil)
@@ -84,13 +91,13 @@ local function describe()
 		local other = BikeConfig[index]
 		swatch.edge.Color = if index == shown then Theme.UI.white else Theme.UI.outline
 		-- A tick for the one being ridden, a dot for others that are owned
-		swatch.mark.Text = if profile.bike == other.id then "✓" elseif Progress.ownsBike(profile, other) then "•" else ""
+		swatch.mark.Text = if Progress.riding(profile) == other then "✓" elseif Progress.ownsBike(profile, other) then "•" else ""
 	end
 end
 
 local function choose(index: number)
 	shown = (index - 1) % #BikeConfig + 1
-	actions.show(BikeConfig[shown].paint)
+	actions.show(BikeConfig[shown])
 	describe()
 end
 
@@ -102,7 +109,7 @@ end
 function GarageScreen.open()
 	gui.Enabled = true
 	for index, bike in BikeConfig do
-		if bike.id == profile.bike then
+		if bike == Progress.riding(profile) then
 			shown = index
 		end
 	end
@@ -156,10 +163,10 @@ function GarageScreen.start(parent: Instance, newProfile: Net.Profile, newAction
 	-- Never more than about two fifths of the screen
 	UI.fit(panel, PANEL.X, PANEL.Y * 2.5, 1.35)
 
-	name = UI.label(panel, "", 28, UDim2.fromOffset(430, 34), UDim2.fromOffset(24, 16))
+	name = UI.label(panel, "", 28, UDim2.fromOffset(640, 34), UDim2.fromOffset(24, 16))
 	name.Font = Theme.Font.heavy
 	name.TextXAlignment = Enum.TextXAlignment.Left
-	status = UI.label(panel, "", 17, UDim2.fromOffset(430, 24), UDim2.fromOffset(24, 54))
+	status = UI.label(panel, "", 17, UDim2.fromOffset(640, 24), UDim2.fromOffset(24, 54))
 	status.TextXAlignment = Enum.TextXAlignment.Left
 
 	button = UI.button(panel, "", 25, UDim2.fromOffset(220, 66), Theme.Button.orange)

@@ -1,0 +1,30 @@
+name: Create shop items
+
+# Run by hand from the Actions page. Makes each game pass and product that does not
+# exist yet, on sale at the price in scripts/shop_items.json, and prints the IDs.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only show what would be created
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  create:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: roblox-shop
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          # The game that ROBLOX_PLACE_ID in roblox.yml belongs to
+          ROBLOX_UNIVERSE_ID: "10793086158"
+          DRY_RUN: ${{ inputs.dry_run && '--dry-run' || '' }}
+        run: python3 scripts/create_shop_items.py $DRY_RUN

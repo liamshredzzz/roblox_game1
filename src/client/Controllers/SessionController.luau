@@ -10,6 +10,7 @@ local Settings = require(ReplicatedStorage.Shared.Rules.Settings)
 local SessionController = {}
 
 local runEvent: RemoteEvent
+local shopEvent: RemoteEvent
 -- A stand-in until the real one arrives
 local profile: Net.Profile = {
 	coins = 0,
@@ -17,6 +18,14 @@ local profile: Net.Profile = {
 	bikes = {},
 	bike = "rookie",
 	settings = Settings.defaults(),
+	passes = {},
+	checked = false,
+	worn = {},
+	colors = { body = 1, trim = 1 },
+	skips = 0,
+	skipped = {},
+	granted = {},
+	receipts = {},
 	saving = true,
 }
 local ready = false
@@ -34,12 +43,18 @@ function SessionController.send(kind: string, value: any?)
 	runEvent:FireServer(kind, value)
 end
 
+-- Asks the server to change what is on, or to use a skip.
+function SessionController.shop(kind: "wear" | "remove" | "colors" | "skip", value: any)
+	shopEvent:FireServer(kind, value)
+end
+
 function SessionController.start(onProfile: () -> (), onResult: (Net.RunResult) -> ())
 	for index = 1, #LevelRegistry do
 		profile.levels[index] = { stars = 0, best = 0 }
 	end
 	local remotes = ReplicatedStorage:WaitForChild(Net.folder)
 	runEvent = remotes:WaitForChild(Net.run) :: RemoteEvent
+	shopEvent = remotes:WaitForChild(Net.shop) :: RemoteEvent
 	local profileEvent = remotes:WaitForChild(Net.profile) :: RemoteEvent
 	local resultEvent = remotes:WaitForChild(Net.result) :: RemoteEvent
 

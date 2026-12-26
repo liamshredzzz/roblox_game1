@@ -20,14 +20,41 @@ function harness.require(module)
 	return cache[path].value
 end
 
+-- Lune makes a new object each time an enum is asked for, which then cannot be found
+-- in a table. In Roblox it is always the same one.
+local function kept(make)
+	return setmetatable({}, {
+		__index = function(self, name)
+			local value = make(name)
+			rawset(self, name, value)
+			return value
+		end,
+	})
+end
+harness.Enum = kept(function(group)
+	return kept(function(name)
+		return roblox.Enum[group][name]
+	end)
+end)
+
+-- Puts something else in the place of a module. Must come before anything uses it.
+function harness.replace(path, value)
+	local module = harness.game:GetService("ReplicatedStorage"):FindFirstChild("Shared")
+	for _, name in path:split("/") do
+		module = module:FindFirstChild(name) or error(`No module {path}`)
+	end
+	cache[module:GetFullName()] = { value = value }
+end
+
 function harness.run(module)
 	local environment = {
 		script = module,
 		game = harness.game,
 		require = harness.require,
 		Instance = roblox.Instance,
+		Enum = harness.Enum,
 	}
-	for _, name in { "Vector2", "Vector3", "CFrame", "Color3", "UDim", "UDim2", "Enum", "BrickColor", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint", "Rect", "Font" } do
+	for _, name in { "Vector2", "Vector3", "CFrame", "Color3", "UDim", "UDim2", "BrickColor", "NumberRange", "NumberSequence", "NumberSequenceKeypoint", "ColorSequence", "ColorSequenceKeypoint", "Rect", "Font" } do
 		environment[name] = roblox[name]
 	end
 	for name, value in harness.globals do

@@ -11,10 +11,10 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
 local Workspace = game:GetService("Workspace")
 
 local Curtain = require(script.UI.Curtain)
-local BikeConfig = require(ReplicatedStorage.Shared.Config.BikeConfig)
 local CameraController = require(script.Controllers.CameraController)
 local EffectsController = require(script.Controllers.EffectsController)
 local GarageScene = require(script.Builders.GarageScene)
@@ -30,6 +30,8 @@ local RideController = require(script.Controllers.RideController)
 local SessionController = require(script.Controllers.SessionController)
 local Settings = require(ReplicatedStorage.Shared.Rules.Settings)
 local SettingsScreen = require(script.UI.SettingsScreen)
+local Shop = require(ReplicatedStorage.Shared.Rules.Shop)
+local ShopScreen = require(script.UI.ShopScreen)
 local SoundController = require(script.Controllers.SoundController)
 local TouchControls = require(script.UI.TouchControls)
 
@@ -50,6 +52,7 @@ world.Parent = Workspace
 
 local ride = RideController.ride
 local current = LevelRegistry[1]
+local afterShop: (() -> ())? = nil -- goes back to wherever the shop was opened from
 
 local function showRiding(riding: boolean)
 	GameplayHUD.setVisible(riding)
@@ -161,10 +164,9 @@ local function openGarage()
 	if not isLoaded() then
 		return
 	end
-	local bike = Progress.findBike(SessionController.profile().bike) or BikeConfig[1]
 	MainMenu.setVisible(false)
 	Curtain.lift()
-	GarageScene.open(bike.paint, world)
+	GarageScene.open(Shop.look(SessionController.profile()), world)
 	GarageScreen.open()
 end
 
@@ -173,6 +175,47 @@ local function closeGarage()
 	GarageScreen.close()
 	GarageScene.close()
 	MainMenu.setVisible(true)
+end
+
+local function openShop(back: () -> (), item: string?)
+	afterShop = back
+	Curtain.lift()
+	GarageScene.open(Shop.look(SessionController.profile()), world)
+	ShopScreen.open(item)
+end
+
+local function closeShop()
+	Curtain.lift()
+	ShopScreen.close()
+	GarageScene.close()
+	if afterShop then
+		afterShop()
+	end
+end
+
+local function shopFromMenu()
+	if isLoaded() then
+		MainMenu.setVisible(false)
+		openShop(function()
+			MainMenu.setVisible(true)
+		end)
+	end
+end
+
+local function shopFromGarage(item: string)
+	GarageScreen.close()
+	GarageScene.close()
+	openShop(openGarage, item)
+end
+
+-- The ride waits, and is still paused on the way back.
+local function shopFromRide()
+	if ride.finished or ride.demo or not SessionController.isReady() then
+		return
+	end
+	pause()
+	GameplayHUD.setPaused(false)
+	openShop(pause)
 end
 
 local function openSettings()
@@ -189,6 +232,7 @@ local function applySettings(settings: Settings.Settings)
 	TouchControls.setSize(settings.controls)
 	CameraController.setShake(settings.shake and not settings.reduced)
 	EffectsController.setReduced(settings.reduced)
+	RideController.setCalm(settings.reduced)
 	ResultsScreen.setCalm(settings.reduced)
 	RideController.setAutoRestart(settings.autoRestart)
 	GameplayHUD.setHints(settings.hints)
@@ -205,19 +249,28 @@ GameplayHUD.start(playerGui, {
 	restart = restart,
 	levels = chooseLevel,
 	settings = openSettings,
+	shop = shopFromRide,
 })
 ResultsScreen.start(playerGui, { next = nextLevel, retry = restart, levels = chooseLevel })
 LevelSelect.start(playerGui, play, openMenu)
-MainMenu.start(playerGui, { play = openWorlds, garage = openGarage, settings = openSettings })
+MainMenu.start(playerGui, { play = openWorlds, garage = openGarage, shop = shopFromMenu, settings = openSettings })
 GarageScreen.start(playerGui, SessionController.profile(), {
-	show = GarageScene.show,
+	show = function(bike)
+		GarageScene.show(Shop.look(SessionController.profile(), nil, bike))
+	end,
 	buy = function(id)
 		SessionController.send("buy", id)
 	end,
 	equip = function(id)
 		SessionController.send("equip", id)
 	end,
+	shop = shopFromGarage,
 	back = closeGarage,
+})
+ShopScreen.start(playerGui, SessionController.profile(), {
+	show = GarageScene.show,
+	send = SessionController.shop,
+	back = closeShop,
 })
 SettingsScreen.start(playerGui, applySettings, function(settings)
 	SessionController.profile().settings = settings
@@ -243,8 +296,8 @@ local function showProfile()
 	LevelSelect.refresh(profile)
 	MainMenu.refresh(profile, #LevelRegistry * 3)
 	GarageScreen.refresh(profile)
-	local bike = Progress.findBike(profile.bike) or BikeConfig[1]
-	RideController.setPaint(bike.paint)
+	ShopScreen.refresh(profile)
+	RideController.setLook(Shop.look(profile))
 	if not SettingsScreen.isOpen() then
 		applySettings(profile.settings)
 	end
@@ -254,7 +307,7 @@ showProfile()
 
 InputController.start()
 InputController.onKey({ Enum.KeyCode.R, Enum.KeyCode.ButtonY }, function()
-	if ride.demo then
+	if ride.demo or ShopScreen.isOpen() then
 		return
 	elseif ride.finished then
 		restart()
@@ -265,6 +318,8 @@ end)
 InputController.onKey({ Enum.KeyCode.P, Enum.KeyCode.ButtonStart }, function()
 	if SettingsScreen.isOpen() then
 		SettingsScreen.close()
+	elseif ShopScreen.isOpen() then
+		closeShop()
 	elseif not ride.paused then
 		pause()
 	else
@@ -278,7 +333,35 @@ InputController.onKey({ Enum.KeyCode.Return }, function()
 		openWorlds()
 	end
 end)
-GuiService.MenuOpened:Connect(pause)
+InputController.onKey({ Enum.KeyCode.ButtonB }, function()
+	if ShopScreen.isOpen() then
+		closeShop()
+	end
+end)
+for key, by in { [Enum.KeyCode.ButtonL1] = -1, [Enum.KeyCode.ButtonR1] = 1 } do
+	InputController.onKey({ key }, function()
+		if ShopScreen.isOpen() then
+			ShopScreen.step(by)
+		end
+	end)
+end
+GuiService.MenuOpened:Connect(function()
+	if not ShopScreen.isOpen() then
+		pause()
+	end
+end)
+
+-- VIPs have a tag by their name in the chat. The server says who they are.
+TextChatService.OnIncomingMessage = function(message: TextChatMessage): TextChatMessageProperties?
+	local source = message.TextSource
+	local sender = if source then Players:GetPlayerByUserId(source.UserId) else nil
+	if not sender or sender:GetAttribute("VIP") ~= true then
+		return nil
+	end
+	local properties = Instance.new("TextChatMessageProperties")
+	properties.PrefixText = `<font color="#FFD24A"><b>[VIP]</b></font> {message.PrefixText}`
+	return properties
+end
 
 showRiding(false)
 RideController.load(current, true)
@@ -287,7 +370,12 @@ openMenu()
 
 -- After Roblox's own camera scripts, so that ours has the last word.
 RunService:BindToRenderStep("FlipRush", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
-	if GarageScreen.isOpen() then
+	if ShopScreen.isOpen() then
+		ShopScreen.update()
+		GarageScene.update(dt, ShopScreen.area())
+		SoundController.engine(false, 0, false, false, dt) -- it may have been running
+		return
+	elseif GarageScreen.isOpen() then
 		GarageScene.update(dt)
 		return
 	end
