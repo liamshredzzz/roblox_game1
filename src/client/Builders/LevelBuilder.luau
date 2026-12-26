@@ -29,6 +29,8 @@ local TURBO_WORKS = 4
 local LAVA_WORLD = 5
 local WATER_WORLD = 3
 local SEA_WORLD = 1
+local CANYON_WORLD = 2
+local CAVE_COLORS = 6 -- in WorldTheme
 local WINDOW = 44 -- between the torches in a cave
 local POOL_DEPTH = 12 -- from the lower side of a gap to the lava or water in it
 
@@ -115,6 +117,7 @@ local BANDS: Rock = {
 	wave = 1.3,
 }
 local ROCKS: { Rock } = { BLOCKS, BANDS, BANDS, BLOCKS, BLOCKS }
+local sandy = false -- the ground is smooth sand instead of rock
 
 local function buildSeams(folder: Instance, track: Track, chain: Chain, color: Color3)
 	-- Clear of the cliffs at either end, which a tilted seam would stick out of
@@ -153,7 +156,7 @@ end
 -- into rough blocks. In the lava world some of them glow.
 local function buildCracks(folder: Instance, track: Track, chain: Chain, color: Color3, random: Random)
 	local dark = color:Lerp(Theme.UI.outline, 0.5)
-	local pale = color:Lerp(Theme.UI.cream, 0.3)
+	local pale = color:Lerp(Theme.UI.cream, 0.16)
 	local x = chain.top[1].x + random:NextNumber(4, 8)
 	local last = chain.top[#chain.top].x
 	local row = 0
@@ -172,10 +175,40 @@ local function buildCracks(folder: Instance, track: Track, chain: Chain, color: 
 			crack.Material = Enum.Material.Neon
 		elseif row > 0 then
 			-- Light catches the edge of the block beside it
-			PartKit.block(folder, Vector3.new(random:NextNumber(2, 4), 0.4, 0.3), CFrame.new(x + 2.6, y - top - 1, FRONT), pale, PLAIN)
+			PartKit.block(folder, Vector3.new(random:NextNumber(1.6, 3), random:NextNumber(1.6, 3.4), 0.3), CFrame.new(x + 2.4, y - top - 2.4, FRONT - 0.05) * tilt, pale, PLAIN)
 		end
 		row = (row + 1) % 3
 		x += random:NextNumber(3.4, 6.4) * crackSpread
+	end
+end
+
+-- Marks that the wind leaves in sand: short curved strokes, pale and dark
+local function buildSwirls(folder: Instance, track: Track, chain: Chain, color: Color3, random: Random)
+	local pale, dark = color:Lerp(palette.turfHighlight, 0.42), color:Lerp(palette.stone, 0.45)
+	local x = chain.top[1].x + random:NextNumber(3, 6)
+	local last = chain.top[#chain.top].x
+	local count = 0
+	while x < last - 7 do
+		local _, y = TrackBuilder.surface(track, x)
+		local _, ahead = TrackBuilder.surface(track, x + 5)
+		count += 1
+		local size = random:NextNumber(2.4, 4.2)
+		local depth = ({ 4, 12, 7.5, 18 })[count % 4 + 1] + random:NextNumber(0, 2)
+		local place = Vector2.new(x, math.min(y, ahead) - depth - size * 0.5)
+		local turn = random:NextNumber(0.1, 0.45)
+		for piece = 0, 2 do
+			local angle = turn + piece * 0.32
+			local out = Vector2.new(math.cos(angle), math.sin(angle)) * size
+			PartKit.block(
+				folder,
+				Vector3.new(size * 1.08, 0.55 - piece * 0.14, 0.3),
+				CFrame.new(place.X + out.X / 2, place.Y + out.Y / 2, FRONT) * CFrame.Angles(0, 0, angle),
+				if count % 3 == 0 then dark else pale,
+				PLAIN
+			)
+			place += out
+		end
+		x += random:NextNumber(7, 12) * crackSpread
 	end
 end
 
@@ -185,7 +218,7 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 	local extras = palette.extras
 	local turf = if ice then extras.ice or palette.turfShadow else palette.turf
 	local highlight = if ice then extras.iceHighlight or palette.turfHighlight else palette.turfHighlight
-	local edge = turf:Lerp(Theme.UI.outline, 0.72)
+	local edge = turf:Lerp(Theme.UI.outline, if world <= CANYON_WORLD then 0.5 else 0.72)
 	local earthColor = if ice then extras.iceShadow or palette.earth else palette.earth
 	for index = 2, #top do
 		local a, b = top[index - 1], top[index]
@@ -215,6 +248,19 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 		end
 	end
 
+	-- The trim goes on down the cliff at either end
+	if world <= CANYON_WORLD and not ice then
+		for _, corner in { { at = top[1], side = 1 }, { at = top[#top], side = -1 } } do
+			local height = corner.at.y - 0.6 - track.bottom
+			PartKit.block(folder, Vector3.new(0.7, height, 0.4), CFrame.new(corner.at.x + corner.side * 0.35, track.bottom + height / 2, FRONT), turf, PLAIN)
+			PartKit.block(folder, Vector3.new(0.3, height, 0.4), CFrame.new(corner.at.x + corner.side * 0.85, track.bottom + height / 2, FRONT), edge, PLAIN)
+		end
+	end
+
+	if sandy and not ice then
+		buildSwirls(folder, track, chain, earthColor, random)
+		return
+	end
 	if not ice and world ~= TURBO_WORKS then
 		buildSeams(folder, track, chain, earthColor)
 		if ROCKS[world].blocks then
@@ -242,6 +288,74 @@ local function buildGround(folder: Instance, track: Track, chain: Chain, random:
 	end
 end
 
+-- Thin legs that all lean the same way
+local function buildStilts(folder: Instance, track: Track, chain: Chain, thickness: number)
+	local first, last = chain.top[1].x, chain.top[#chain.top].x
+	local count = math.max(1, math.floor((last - first) / 24))
+	for index = 0, count do
+		local x = first + 2 + (last - first - 4) * index / count
+		local _, y = TrackBuilder.surface(track, x)
+		for _, z in { FRONT - 2.6, BACK + 4 } do
+			local top = Vector3.new(x, y - thickness, z)
+			local foot = Vector3.new(x + (y - track.bottom) * 0.3, track.bottom, z)
+			PartKit.rod(folder, 0.55, top, foot, if z > 0 then palette.wood else palette.woodDark)
+		end
+	end
+end
+
+-- Stone huts whose flat roofs are what the bike rides on, standing over the water
+local HUT_WIDTH = 30
+local HUT_HEIGHT = 15
+local function buildHuts(folder: Instance, track: Track, chain: Chain, thickness: number)
+	local first, last = chain.top[1].x, chain.top[#chain.top].x
+	local wall, cobble = palette.extras.wall, palette.extras.cobble
+	local count = math.max(1, math.floor((last - first) / (HUT_WIDTH + 6)))
+	local spacing = (last - first) / count
+	local random = Random.new(math.floor(first))
+	for index = 0, count - 1 do
+		local middle = first + spacing * (index + 0.5)
+		local half = math.min(HUT_WIDTH, spacing - 5) / 2
+		local _, left = TrackBuilder.surface(track, middle - half)
+		local _, right = TrackBuilder.surface(track, middle + half)
+		if math.abs(left - right) > 3 then
+			continue -- under a ramp
+		end
+		local top = math.min(left, right) - thickness
+		local z, deep = -2, 5
+		local function stones(x: number, y: number, width: number, height: number)
+			PartKit.block(folder, Vector3.new(width, height, deep), CFrame.new(x, y, z), wall)
+		end
+		-- Two windows and a door, left open to what is behind
+		local window, sill = 4.4, top - 9
+		stones(middle, top - 1.2, half * 2, 2.4)
+		for _, side in { -1, 1 } do
+			stones(middle + side * (half - 1.8), top - HUT_HEIGHT / 2, 3.6, HUT_HEIGHT)
+			local inner, outer = 2.6, half - 3.6 - window
+			stones(middle + side * (inner + outer) / 2, top - HUT_HEIGHT / 2, outer - inner, HUT_HEIGHT)
+			stones(middle + side * (half - 3.6 - window / 2), (sill + top - HUT_HEIGHT) / 2, window, sill - top + HUT_HEIGHT)
+			-- Eaves
+			PartKit.block(folder, Vector3.new(4.5, 0.8, deep + 2), CFrame.new(middle + side * (half + 0.8), top - 1, z) * CFrame.Angles(0, 0, -side * 0.45), palette.wood)
+		end
+		stones(middle, top - 4, 5.4, 4)
+		for _, side in { -1, 1 } do
+			for row = 0, 2 do
+				for _, across in { half - 1.8, 4.7 } do
+					local size = random:NextNumber(3, 4)
+					PartKit.blob(folder, Vector3.new(size, size * random:NextNumber(0.9, 1.3), 0.4), CFrame.new(middle + side * across + random:NextNumber(-0.4, 0.4), top - 3.2 - row * 4.3, z + deep / 2) * CFrame.Angles(0, 0, random:NextNumber(-0.5, 0.5)), cobble, PLAIN)
+				end
+			end
+		end
+		-- The floor it stands on, and its legs
+		local base = top - HUT_HEIGHT
+		PartKit.block(folder, Vector3.new(half * 2 + 5, 1.5, deep + 4), CFrame.new(middle, base - 0.75, z), palette.wood)
+		PartKit.block(folder, Vector3.new(half * 2 + 5.4, 0.4, deep + 4.4), CFrame.new(middle, base - 1.6, z), palette.woodDark)
+		for leg = -1, 1 do
+			local height = base - 1.5 - track.bottom
+			PartKit.block(folder, Vector3.new(0.7, height, 0.7), CFrame.new(middle + leg * (half - 1), base - 1.5 - height / 2, z + 1.5), palette.woodDark)
+		end
+	end
+end
+
 local function buildBoardwalk(folder: Instance, track: Track, chain: Chain)
 	local thickness = chain.thickness or 1.4
 	for index = 2, #chain.top do
@@ -264,6 +378,13 @@ local function buildBoardwalk(folder: Instance, track: Track, chain: Chain)
 			palette.woodDark,
 			PLAIN
 		)
+	end
+	if world == SEA_WORLD and last.x - first.x > 24 then
+		buildHuts(folder, track, chain, thickness)
+		return
+	elseif world == CANYON_WORLD then
+		buildStilts(folder, track, chain, thickness)
+		return
 	end
 	for _, x in { first.x + 1.5, last.x - 1.5 } do
 		local _, y = TrackBuilder.surface(track, x)
@@ -320,11 +441,59 @@ local function flame(folder: Instance, place: Vector3)
 	end
 end
 
+-- The dark wall behind a cave, with torches on it and ragged holes to the sky
+local function buildCaveWall(folder: Instance, track: Track, from: number, to: number, bottom: number, top: number, color: Color3)
+	local z = BACK - 1
+	local line = color:Lerp(Color3.new(), 0.45)
+	local function wall(left: number, right: number, low: number, high: number)
+		PartKit.block(folder, Vector3.new(right - left, high - low, 1), CFrame.new((left + right) / 2, (low + high) / 2, z), color, PLAIN)
+	end
+	local count = math.max(1, math.floor((to - from) / WINDOW + 0.5))
+	local width = (to - from) / count
+	local ground = track.start.y
+	for index = 0, count - 1 do
+		local left = from + index * width
+		local right, middle = left + width, left + width / 2
+		local chain, y = TrackBuilder.surface(track, middle)
+		ground = if chain then y else ground
+		local open = index % 2 == 1 or count == 1
+		if open then
+			-- An uneven hole: a gap in the wall, with its corners filled in
+			local l, r = left + 3, right - 4
+			local low, high = ground + 7, ground + 31
+			wall(left, l, bottom, top)
+			wall(r, right, bottom, top)
+			wall(l, r, bottom, low)
+			if top > high then
+				wall(l, r, high, top)
+			end
+			for _, corner in {
+				{ x = l, y = low, across = 13, up = 9 },
+				{ x = r, y = low, across = -9, up = 12 },
+				{ x = l, y = high, across = 8, up = -11 },
+				{ x = r, y = high, across = -14, up = -7 },
+			} do
+				local at = Vector2.new(corner.x, corner.y)
+				PartKit.triangle(folder, at, at + Vector2.new(corner.across, 0), at + Vector2.new(0, corner.up), z, 1, color, PLAIN)
+			end
+		else
+			wall(left, right, bottom, top)
+			if chain then
+				flame(folder, Vector3.new(middle, y + 13, BACK + 0.6))
+			end
+			for row = 0, 2 do
+				PartKit.block(folder, Vector3.new(width, 1, 0.3), CFrame.new(middle, ground + 5 + row * 10, z + 0.55), line, PLAIN)
+				PartKit.block(folder, Vector3.new(0.5, 7, 0.3), CFrame.new(left + width * (0.2 + row * 0.28), ground + 10 + row * 10, z + 0.55), line, PLAIN)
+			end
+		end
+	end
+end
+
 -- The rock over a cave, and the dark wall behind it
 local function buildRoof(folder: Instance, track: Track, roof: TrackBuilder.Roof)
 	local HEIGHT = 58
 	local points = roof.points
-	local shade = palette.earth:Lerp(Theme.UI.outline, 0.72)
+	local shade = palette.earth:Lerp(Color3.fromHex("#1C1209"), 0.88)
 	for index = 2, #points do
 		local a, b = points[index - 1], points[index]
 		local high = math.max(a.y, b.y)
@@ -333,44 +502,30 @@ local function buildRoof(folder: Instance, track: Track, roof: TrackBuilder.Roof
 			local corner = if a.y < b.y then a else b
 			PartKit.triangle(folder, Vector2.new(a.x, high), Vector2.new(b.x, high), Vector2.new(corner.x, corner.y), MIDDLE, DEPTH, palette.earth)
 		end
-		slab(folder, a, b, 1, 0.5, 0.3, MIDDLE + 0.3, DEPTH + 0.5, palette.stone)
-		for band, up in { 7, 16 } do
-			slab(folder, { x = a.x, y = a.y + up }, { x = b.x, y = b.y + up }, 1.5 + band, 0, 0.3, FRONT + 0.05, 0.3, palette.earth:Lerp(palette.stone, 0.25 + 0.15 * band))
+		slab(folder, a, b, 1, 0.5, 0.3, MIDDLE + 0.3, DEPTH + 0.5, palette.turf)
+		slab(folder, a, b, 0.4, 0.95, 0.3, MIDDLE + 0.32, DEPTH + 0.5, palette.turf:Lerp(Theme.UI.outline, 0.5))
+		-- Courses of carved blocks, with cracks between them
+		for row, up in { 9, 20 } do
+			slab(folder, { x = a.x, y = a.y + up }, { x = b.x, y = b.y + up }, 1, 0, 0.3, FRONT + 0.05, 0.3, palette.stone)
+			if index % 2 == row % 2 then
+				PartKit.block(folder, Vector3.new(0.45, 7.5, 0.3), CFrame.new(a.x, a.y + up - 5, FRONT), palette.stone, PLAIN)
+			end
 		end
 	end
 
 	local first, last = points[1], points[#points]
-	local low, high = math.huge, -math.huge
+	local high = -math.huge
 	for _, point in points do
-		low = math.min(low, point.y)
 		high = math.max(high, point.y)
 	end
 	local bottom = track.bottom
 	local width, middle = last.x - first.x - 6, (first.x + last.x) / 2
-	PartKit.block(folder, Vector3.new(width, high - bottom + 6, 1), CFrame.new(middle, (high + bottom) / 2 + 3, BACK - 1), shade, PLAIN)
+	buildCaveWall(folder, track, middle - width / 2, middle + width / 2, bottom, high + 6, shade)
 	-- Pale rock round both mouths
 	for _, edge in { first.x + 4, last.x - 4 } do
 		for index, across in { 7, 4 } do
-			PartKit.block(folder, Vector3.new(across, high - bottom + 6, 0.5), CFrame.new(edge, (high + bottom) / 2 + 3, BACK - 0.6 + index * 0.4), palette.earth:Lerp(palette.stone, 0.75 - 0.3 * index), PLAIN)
+			PartKit.block(folder, Vector3.new(across, high - bottom + 6, 0.5), CFrame.new(edge, (high + bottom) / 2 + 3, BACK - 0.6 + index * 0.4), shade:Lerp(palette.earth, 0.12 + 0.1 * index), PLAIN)
 		end
-	end
-	local x = first.x + WINDOW / 2
-	while x < last.x - 10 do
-		local chain, y = TrackBuilder.surface(track, x)
-		if chain then
-			flame(folder, Vector3.new(x, y + 12, BACK + 0.6))
-		end
-		-- Courses of paler rock
-		for row = 0, 2 do
-			PartKit.block(
-				folder,
-				Vector3.new(WINDOW * 0.7, 0.8, 0.3),
-				CFrame.new(math.min(x + row * 9, last.x - WINDOW * 0.4), low - 4 - row * 11, BACK - 0.4),
-				shade:Lerp(palette.earth, 0.18),
-				PLAIN
-			)
-		end
-		x += WINDOW
 	end
 end
 
@@ -397,7 +552,7 @@ local function buildPools(folder: Instance, track: Track)
 	local ends: CollisionGeometry.Point? = nil
 	local low = math.huge
 	local extras = palette.extras
-	local color = extras.lava or extras.ice or extras.oceanDark
+	local color = extras.lava or extras.ice or extras.oceanDark -- each world has one of them
 	local crust = extras.lavaYellow or extras.iceHighlight or extras.oceanLight
 	for _, chain in track.chains do
 		local first, last = chain.top[1], chain.top[#chain.top]
@@ -410,8 +565,12 @@ local function buildPools(folder: Instance, track: Track)
 		if ends and first.x - ends.x > 5 then
 			local top = math.min(low, ends.y, first.y) - POOL_DEPTH
 			local width, middle = first.x - ends.x, (first.x + ends.x) / 2
-			local pool = PartKit.block(folder, Vector3.new(width, 40, DEPTH), CFrame.new(middle, top - 20, MIDDLE - 0.1), color, PLAIN)
-			local shine = PartKit.block(folder, Vector3.new(width, 0.8, DEPTH), CFrame.new(middle, top - 0.3, MIDDLE), crust, PLAIN)
+			-- Lava and ice show their top; water is flat, with a pale line along the waves
+			local flat = extras.lava == nil and extras.ice == nil
+			local depth = if flat then 1 else DEPTH
+			local z = if flat then FRONT - 0.6 else MIDDLE
+			local pool = PartKit.block(folder, Vector3.new(width, 40, depth), CFrame.new(middle, top - 20, z - 0.1), color, PLAIN)
+			local shine = PartKit.block(folder, Vector3.new(width, if flat then 0.35 else 0.8, depth), CFrame.new(middle, top - 0.3, z), crust, PLAIN)
 			if world == LAVA_WORLD then
 				pool.Material = Enum.Material.Neon
 				shine.Material = Enum.Material.Neon
@@ -432,13 +591,13 @@ local function buildLoop(folder: Instance, loop: CollisionGeometry.Loop)
 		local front = if math.cos(turn) > 0.1 then -0.9 else 1.3
 		local back = -7
 		local cframe = CFrame.new(loop.x, loop.y, (front + back) / 2) * CFrame.Angles(0, 0, turn) * CFrame.new(0, -rim, 0)
-		local color = if index % 4 < 2 then Theme.UI.orange else Theme.UI.cream
+		local color = if index % 4 < 2 then palette.wood else palette.wood:Lerp(palette.woodDark, 0.35)
 		PartKit.block(folder, Vector3.new(length, 1.1, front - back), cframe, color)
 		PartKit.block(
 			folder,
 			Vector3.new(length, 0.35, front - back + 0.2),
 			cframe * CFrame.new(0, -0.7, 0),
-			Theme.UI.outline,
+			palette.woodDark,
 			PLAIN
 		)
 	end
@@ -545,7 +704,9 @@ end
 
 function LevelBuilder.build(track: Track, parent: Instance, worldNumber: number): Level
 	world = worldNumber
-	palette = WorldTheme[world]
+	local cave = world == SEA_WORLD and #track.roofs > 0
+	sandy = world == SEA_WORLD and not cave
+	palette = WorldTheme[if cave then CAVE_COLORS else world]
 	local folder = Instance.new("Folder")
 	folder.Name = "Level"
 	-- The same seed every time, so that a level always looks the same.
@@ -580,7 +741,7 @@ function LevelBuilder.build(track: Track, parent: Instance, worldNumber: number)
 	if track.finish then
 		buildFinish(folder, track.finish)
 	end
-	if world == LAVA_WORLD or world == WATER_WORLD or world == SEA_WORLD then
+	if world == LAVA_WORLD or world == WATER_WORLD or world == SEA_WORLD or world == CANYON_WORLD then
 		buildPools(folder, track)
 	end
 	DecorationBuilder.build(folder, track, world, random)

@@ -83,7 +83,7 @@ local function button(text)
 end
 
 local function pause()
-	fake.signalOf(hud:FindFirstChild("Pause"), "Activated"):Fire()
+	fake.signalOf(hud:FindFirstChild("Pause", true), "Activated"):Fire()
 end
 
 local function shows(panel, text)
@@ -161,16 +161,16 @@ test("two thumbs work together, and letting go stops", function()
 	assert(not input.read().throttle, "throttle stuck")
 end)
 
-test("a held button sinks, and comes back up", function()
+test("a held button shrinks, and grows back", function()
 	local face = pads:FindFirstChild("GO"):FindFirstChild("Face")
 	frames(1 / 60)
-	local up = face.Position.Y.Scale
+	local up = face.Size.Y.Scale
 	local go = touch("GO")
 	frames(1 / 60)
-	assert(face.Position.Y.Scale > up, "did not sink")
+	assert(face.Size.Y.Scale < up, "did not shrink")
 	go()
 	frames(1 / 60)
-	assert(face.Position.Y.Scale == up, "stuck down")
+	assert(face.Size.Y.Scale == up, "stuck small")
 end)
 
 test("the riding buttons fit on a phone and a tablet", function()
@@ -390,7 +390,7 @@ test("without automatic restarts, a crash waits for the button", function()
 	frames(3)
 	fake.held.W, fake.held.A = nil, nil
 	assert(shows(hud, hint), "restarted by itself")
-	fake.signalOf(hud:FindFirstChild("Retry"), "Activated"):Fire()
+	fake.signalOf(hud:FindFirstChild("Retry", true), "Activated"):Fire()
 	frames(0.2)
 	assert(not shows(hud, hint), "still waiting")
 	pause()

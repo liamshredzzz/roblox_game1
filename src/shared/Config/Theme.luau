@@ -22,7 +22,15 @@ return table.freeze({
 		emptyStar = hex("#647789"),
 	}),
 
+	-- What is on screen while riding: paint on black brush strokes
+	Ride = table.freeze({
+		ink = hex("#16120F"),
+		chalk = hex("#ECE7DC"),
+		paint = hex("#FF6A14"),
+	}),
+
 	Font = table.freeze({
+		ride = Enum.Font.Oswald,
 		title = Enum.Font.LuckiestGuy,
 		heavy = Enum.Font.GothamBlack,
 		bold = Enum.Font.GothamBold,

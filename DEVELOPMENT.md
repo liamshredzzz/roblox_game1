@@ -98,7 +98,9 @@ one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
 invisible touch area; what shows is its `Face`, sitting on a darker `Lip` that it
 sinks onto. Draw on `UI.face(button)`, change words with `UI.setText` and colours
 with `UI.paint` and a style from `Theme.Button`. Icons are drawn from frames, as
-there are no image assets.
+there are no image assets. The display while riding is the exception: it is chalk
+writing on black brush strokes (`UI.brush`, `Theme.Ride`), and the thumb buttons are
+painted arrows on dark discs, drawn in `TouchControls`.
 
 **Builders live with the client**, not in ServerStorage,
 because the server never builds a level.
@@ -167,7 +169,10 @@ Everything that moves runs on a clock that starts again at every checkpoint, so 
 section is the same on every try. After changing a level with moving things, run its
 tests: a small change can make a good rider arrive at just the wrong moment.
 `WorldTheme` holds the colours of each world, and `EnvironmentBuilder` and
-`DecorationBuilder` its scenery.
+`DecorationBuilder` its scenery. In the first two worlds the horizon is a strip of
+flat shapes that repeats and moves up and down with the camera (`buildStrip`), so it
+is always in view and costs the same on a long level. A level of the first world with
+a cave in it is carved stone instead of sand.
 
 Then list it in `src/shared/Levels/LevelRegistry.luau` with its star times. The
 tests ride every listed level: a good rider must earn three stars and nearly every

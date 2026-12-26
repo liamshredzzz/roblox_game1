@@ -5,12 +5,12 @@
 return table.freeze({
 	Camera = table.freeze({
 		fieldOfView = 35,
-		distance = 75,
+		distance = 62,
 		-- Move back on narrow screens until this much of the track is visible.
-		visibleWidth = 84,
+		visibleWidth = 72,
 		-- How far the bike is left of the middle, as a share of the view, so that
 		-- most of the screen shows what is coming. Half would be the very edge.
-		leadSlow = 0.32,
+		leadSlow = 0.31,
 		leadFast = 0.34,
 		leadMenu = -13, -- studs, as is leadChased
 		-- With something close behind, look back far enough to see it
@@ -38,9 +38,9 @@ return table.freeze({
 
 	Touch = table.freeze({
 		smallest = 66,
-		largest = 124,
-		screenShare = 0.155, -- of the screen's shorter side
-		goScale = 1.18, -- GO is held the most, so it is bigger
+		largest = 144,
+		screenShare = 0.18, -- of the screen's shorter side
+		goScale = 1.1, -- GO is held the most, so it is bigger
 		gap = 14,
 		sizes = table.freeze({ 0.82, 1, 1.2 }), -- small, medium, large
 		slideMargin = 26, -- how far a thumb may slip off a button and still hold it

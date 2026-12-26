@@ -21,6 +21,7 @@ local NEAR = 110 -- studs either side of the camera that are kept up to date
 local GONE = 45 -- a collapsed plank is hidden after falling this far
 
 local SAW_TURN = 9 -- radians a second, for show
+local STEEL = Color3.fromHex("#737A82") -- of saws
 local ARROW_SPACING = 9
 local LAVA_WIDTH = 150
 
@@ -127,7 +128,7 @@ function draw.platform(folder: Instance, obstacle: Obstacle)
 		PartKit.block(folder, Vector3.new(width - 9, 0.5, 0.2), CFrame.new(0, top - 4, FRONT - 0.8), palette.extras.lava, GLOW)
 		return
 	end
-	PartKit.block(folder, Vector3.new(width, 0.6, DEPTH), CFrame.new(0, top - 0.3, MIDDLE), if world == 4 then palette.turf else Theme.UI.lightBlue)
+	PartKit.block(folder, Vector3.new(width, 0.6, DEPTH), CFrame.new(0, top - 0.3, MIDDLE), if world == 4 then palette.turf elseif world <= 2 then palette.wood else Theme.UI.lightBlue)
 	PartKit.block(folder, Vector3.new(width - 0.8, top - bottom - 0.6, DEPTH - 1), CFrame.new(0, middle, MIDDLE), Theme.UI.slate)
 	if world > 1 then
 		hang(folder, width, top)
@@ -346,11 +347,11 @@ function draw.saw(folder: Instance, obstacle: Obstacle)
 			Vector2.new(math.cos(turn + 0.5) * radius * 1.08, math.sin(turn + 0.5) * radius * 1.08),
 			0,
 			0.7,
-			Theme.UI.cream
+			STEEL:Lerp(Theme.UI.cream, 0.45)
 		)
 	end
-	PartKit.disc(folder, radius * 0.88, 0.8, Vector3.zero, Theme.UI.muted)
-	PartKit.disc(folder, radius * 0.55, 1, Vector3.zero, Theme.UI.red)
+	PartKit.disc(folder, radius * 0.88, 0.8, Vector3.zero, STEEL)
+	PartKit.disc(folder, radius * 0.55, 1, Vector3.zero, STEEL:Lerp(Theme.UI.outline, 0.25))
 	PartKit.disc(folder, radius * 0.2, 1.2, Vector3.zero, Theme.UI.outline)
 end
 

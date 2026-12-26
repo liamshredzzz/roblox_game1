@@ -46,6 +46,7 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The garage: the bike is lit well and nothing covers it
 - [ ] Settings: the sliders follow a thumb
 - [ ] Falling planks and coins look right
+- [ ] The horizon, the big sun and the beach behind the track stay put and do not flicker
 - [ ] Each world looks right: canyon, snow, factory and volcano, with snow and ash
 - [ ] Warnings are seen in time: presses, falling icicles and rocks, dynamite
 - [ ] Moving platforms, trains and lifts feel fair to land on

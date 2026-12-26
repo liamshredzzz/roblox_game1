@@ -4,6 +4,7 @@
 -- on their own as the camera moves.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 
 local PartKit = require(script.Parent.PartKit)
 local Theme = require(ReplicatedStorage.Shared.Config.Theme)
@@ -62,7 +63,7 @@ local function buildSky(folder: Instance): Part
 	gradient.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, palette.skyTop),
 		ColorSequenceKeypoint.new(0.24, palette.skyTop),
-		ColorSequenceKeypoint.new(0.52, palette.skyBottom),
+		ColorSequenceKeypoint.new(0.56, palette.skyBottom),
 		ColorSequenceKeypoint.new(1, palette.skyBottom),
 	})
 	gradient.Parent = fill
@@ -86,52 +87,6 @@ local function buildCloud(folder: Instance, x: number, y: number, z: number, sca
 			FAR
 		)
 	end
-end
-
-local function buildIsland(folder: Instance, x: number, sea: number, z: number, random: Random)
-	local width = random:NextNumber(75, 135)
-	PartKit.blob(folder, Vector3.new(width * 1.25, 14, 60), CFrame.new(x, sea, z), faded(palette.extras.sand, 0.35), FAR)
-	PartKit.blob(folder, Vector3.new(width, width * 0.42, 60), CFrame.new(x, sea, z - 8), faded(palette.turfShadow, 0.5), FAR)
-	PartKit.blob(
-		folder,
-		Vector3.new(width * 0.55, width * 0.62, 50),
-		CFrame.new(x + width * 0.16, sea, z - 14),
-		faded(palette.plant, 0.58),
-		FAR
-	)
-end
-
--- A hill rising out of the sea to a given height
-local function buildHill(folder: Instance, x: number, base: number, top: number, z: number, fade: number, random: Random, near: boolean?)
-	local function paint(color: Color3): Color3
-		return if near then silhouette(color) else faded(color, fade)
-	end
-	local height = (top - base) * 2 -- the lower half is under water
-	local width = math.max(random:NextNumber(75, 125), height * random:NextNumber(1, 1.25))
-	PartKit.blob(folder, Vector3.new(width, height, 50), CFrame.new(x, base, z), paint(palette.turfShadow), FAR)
-	PartKit.blob(
-		folder,
-		Vector3.new(width * 0.72, height * 0.82, 50),
-		CFrame.new(x - width * 0.34, base, z + 8),
-		paint(palette.turf),
-		FAR
-	)
-	-- A few round trees along the ridge
-	for index = 1, 3 do
-		local across = (index - 2) * 0.22 + random:NextNumber(-0.05, 0.05)
-		local ridge = height / 2 * math.sqrt(1 - (across * 2) ^ 2)
-		local size = random:NextNumber(6, 9)
-		local place = Vector3.new(x + across * width, base + ridge + size * 0.4, z + 2)
-		PartKit.block(folder, Vector3.new(1.2, size, 1.2), CFrame.new(place - Vector3.new(0, size * 0.4, 0)), paint(palette.woodDark), FAR)
-		PartKit.blob(folder, Vector3.new(size, size * 0.95, size), CFrame.new(place), paint(palette.plant), FAR)
-	end
-end
-
-local function buildSailboat(folder: Instance, x: number, sea: number, z: number, sail: Color3)
-	PartKit.blob(folder, Vector3.new(17, 5, 6), CFrame.new(x, sea + 1.2, z), faded(Theme.UI.cream, 0.15), FAR)
-	PartKit.block(folder, Vector3.new(0.6, 19, 0.6), CFrame.new(x, sea + 11, z), faded(palette.woodDark, 0.25), FAR)
-	PartKit.triangle(folder, Vector2.new(x + 0.8, sea + 4), Vector2.new(x + 9, sea + 4), Vector2.new(x + 0.8, sea + 20), z, 0.5, faded(sail, 0.2), FAR)
-	PartKit.triangle(folder, Vector2.new(x - 0.8, sea + 5), Vector2.new(x - 6, sea + 5), Vector2.new(x - 0.8, sea + 17), z, 0.5, faded(Theme.UI.cream, 0.1), FAR)
 end
 
 type Gull = { body: BasePart, left: BasePart, right: BasePart, x: number, y: number, z: number, speed: number, beat: number }
@@ -231,61 +186,153 @@ local function buildFloor(scene: Scene, near: Color3, far: Color3, material: Enu
 	end
 end
 
+-- What stands on the horizon. It is close enough to slide past slowly, but goes up
+-- and down with the camera, so that the horizon is always in view, and it repeats,
+-- so that it costs the same however long a level is.
+local REPEAT = 700
+local SEA_Z = -465
+type Item = { part: BasePart, offset: CFrame, x: number }
+
+-- How far the horizon is below the middle of the view, for each stud of distance.
+-- Looking down from high up lowers it a little.
+local function horizonSlope(scene: Scene, cameraY: number): number
+	return math.clamp(0.085 + (cameraY - scene.floor - 40) * 0.0003, 0.06, 0.13)
+end
+
+-- fill draws around x = 0 to REPEAT, with y = 0 as the horizon. lower is how much
+-- further down the strip starts.
+local function buildStrip(scene: Scene, z: number, color: Color3, lower: number, fill: (folder: Instance) -> ()): Follow
+	local holder = Instance.new("Folder")
+	holder.Name = "Strip"
+	local ground = PartKit.block(scene.folder, Vector3.new(900, 400, 1), CFrame.identity, color, FAR)
+	fill(holder)
+	local items: { Item } = {}
+	for _, part in holder:GetChildren() do
+		if part:IsA("BasePart") then
+			local x = part.CFrame.X
+			table.insert(items, { part = part, offset = CFrame.new(-x, 0, z) * part.CFrame, x = x })
+		end
+	end
+	holder.Parent = scene.folder
+	return function(cameraX: number, cameraY: number)
+		local camera = Workspace.CurrentCamera
+		local away = (if camera then camera.CFrame.Z else 80) - z
+		local top = cameraY - (horizonSlope(scene, cameraY) + lower) * away
+		ground.CFrame = CFrame.new(cameraX, top - 200, z - 3)
+		for _, item in items do
+			local x = cameraX + (item.x - cameraX + REPEAT / 2) % REPEAT - REPEAT / 2
+			item.part.CFrame = CFrame.new(x, top, 0) * item.offset
+		end
+	end
+end
+
+-- A huge soft sun. up is how far above the horizon its middle is.
+local function buildBigSun(scene: Scene, color: Color3, glow: Color3, up: number, across: number, halo: number): Follow
+	local parts = { PartKit.disc(scene.folder, 48, 1, Vector3.zero, color, FAR) }
+	parts[1].Material = Enum.Material.Neon
+	for index = 1, 4 do
+		table.insert(parts, PartKit.disc(scene.folder, 48 + halo * index, 1, Vector3.zero, glow, { shadow = false, transparency = 0.8 + index * 0.02 }))
+	end
+	return function(cameraX: number, cameraY: number)
+		local camera = Workspace.CurrentCamera
+		local away = (if camera then camera.CFrame.Z else 80) + SKY_DISTANCE
+		local y = cameraY - horizonSlope(scene, cameraY) * away + up
+		for index, part in parts do
+			part.CFrame = CFrame.new(cameraX + across, y, -SKY_DISTANCE + 9 - index * 1.2) * CFrame.Angles(0, math.pi / 2, 0)
+		end
+	end
+end
+
 local scenes: { (Scene) -> { Follow } } = {}
 
--- Sunshine Shores: islands, green hills and sailing boats
+-- A parasol with a deckchair or two beside it, or a beach ball
+local function buildSunbathers(folder: Instance, x: number, y: number, random: Random, index: number)
+	local colors = { Theme.UI.orange, Theme.UI.red, Theme.UI.yellow, Theme.UI.lightBlue }
+	local color = colors[index % 4 + 1]
+	local function soft(paint: Color3): Color3
+		return paint:Lerp(palette.extras.sand, 0.2)
+	end
+	PartKit.block(folder, Vector3.new(1, 26, 1), CFrame.new(x, y + 12, 0) * CFrame.Angles(0, 0, -0.08), soft(Theme.UI.cream), FAR)
+	local function canopy(half: number, z: number, paint: Color3)
+		PartKit.triangle(folder, Vector2.new(x + 1 - half, y + 18), Vector2.new(x + 1 + half, y + 18), Vector2.new(x + 1, y + 28), z, 1, soft(paint), FAR)
+	end
+	canopy(16, 1, color)
+	canopy(6, 2, if index % 2 == 0 then Theme.UI.yellow else Theme.UI.cream)
+	if index % 3 == 2 then
+		PartKit.blob(folder, Vector3.new(9, 9, 4), CFrame.new(x + 15, y + 3, 2), soft(Theme.UI.cream), FAR)
+		PartKit.blob(folder, Vector3.new(4, 9.2, 4.4), CFrame.new(x + 15, y + 3, 2), soft(Theme.UI.red), FAR)
+		return
+	end
+	for _, side in { -1, 1 } do
+		local chair = soft(if index % 2 == 0 then Theme.UI.red else Theme.UI.green)
+		local at = x + side * random:NextNumber(12, 16)
+		PartKit.block(folder, Vector3.new(11, 1.6, 2), CFrame.new(at, y + 3, 2) * CFrame.Angles(0, 0, 0.15), chair, FAR)
+		PartKit.block(folder, Vector3.new(1.6, 11, 2), CFrame.new(at - 6, y + 7, 2) * CFrame.Angles(0, 0, 0.35), chair, FAR)
+	end
+end
+
+-- Sunshine Shores: a beach in front of the sea, under a huge sun
 scenes[1] = function(scene: Scene): { Follow }
 	local folder, random = scene.folder, scene.random
-	buildClouds(scene, 1)
-	along(scene, 500, 150, 240, function(x: number)
-		buildIsland(folder, x, scene.floor, random:NextNumber(-390, -310), random)
-	end)
-	along(scene, 160, 75, 125, function(x: number, height: number)
-		local top = height + random:NextNumber(-6, 8)
-		buildHill(folder, x, math.max(scene.floor, top - HILL_DEPTH), top, random:NextNumber(-190, -160), 0.42, random)
-	end)
-	along(scene, 100, 110, 190, function(x: number, height: number)
-		local top = height + random:NextNumber(-7, 3)
-		buildHill(folder, x, math.max(scene.floor, top - HILL_DEPTH), top, random:NextNumber(-95, -80), 0, random, true)
-	end)
-	local sails = { Theme.UI.orange, Theme.UI.red, Theme.UI.yellow }
-	local boats = 0
-	along(scene, 200, 220, 380, function(x: number)
-		boats += 1
-		buildSailboat(folder, x, scene.floor, random:NextNumber(-270, -215), sails[boats % #sails + 1])
-	end)
+	buildClouds(scene, 0.55)
+	local sand = palette.extras.sand
 	return {
-		buildSun(folder, Theme.UI.yellow),
-		buildFloor(scene, palette.extras.oceanLight, palette.extras.oceanDark),
+		buildBigSun(scene, palette.extras.sun, palette.extras.sun, 98, 8, 7),
+		buildStrip(scene, SEA_Z, palette.far, 0, function(strip: Instance)
+			for index = 0, 6 do
+				-- Long pale swells
+				PartKit.block(strip, Vector3.new(80, 1.6, 1), CFrame.new(index * 100, -9 - index % 3 * 6, 2), palette.far:Lerp(palette.skyBottom, 0.35), FAR)
+			end
+		end),
+		buildStrip(scene, -300, sand, 0.05, function(strip: Instance)
+			for index = 0, 6 do
+				PartKit.blob(strip, Vector3.new(170, 26 + index % 3 * 8, 4), CFrame.new(index * 100 + 20, -4, -3.4), sand:Lerp(palette.stone, 0.35), FAR)
+				PartKit.blob(strip, Vector3.new(168, 24 + index % 3 * 8, 4), CFrame.new(index * 100 + 20, -5, -2.6), sand, FAR)
+				buildSunbathers(strip, index * 100 + random:NextNumber(0, 40), -14 + index % 3 * 5, random, index)
+			end
+		end),
 		buildGulls(folder, random),
 	}
 end
 
--- A flat-topped rock in stripes, wider toward the bottom
-local function buildMesa(folder: Instance, x: number, top: number, width: number, z: number, fade: number?)
-	local y = top
-	for layer = 0, 5 do
-		local height = if layer == 0 then 7 elseif layer == 5 then 90 else 15
-		local color = if layer == 0 and fade then palette.turfHighlight elseif layer == 0 then palette.stone elseif layer % 2 == 1 then palette.earth else palette.stone
-		PartKit.block(folder, Vector3.new(width + layer * width * 0.09, height, 40), CFrame.new(x, y - height / 2, z - layer * 0.2), if fade then faded(color, fade) else silhouette(color), FAR)
-		y -= height
+-- The black outline of a cactus
+local function buildFarCactus(folder: Instance, x: number, y: number, size: number, color: Color3)
+	PartKit.block(folder, Vector3.new(size * 0.2, size * 1.3, 1), CFrame.new(x, y + size * 0.4, 0), color, FAR)
+	PartKit.disc(folder, size * 0.1, 1, Vector3.new(x, y + size * 1.05, 0), color, FAR)
+	for _, side in { -1, 1 } do
+		local at = y + size * (0.45 + side * 0.08)
+		PartKit.block(folder, Vector3.new(size * 0.34, size * 0.14, 1), CFrame.new(x + side * size * 0.2, at, 0), color, FAR)
+		PartKit.block(folder, Vector3.new(size * 0.14, size * 0.4, 1), CFrame.new(x + side * size * 0.32, at + size * 0.15, 0), color, FAR)
 	end
 end
 
--- Rustrock Canyon: rows of mesas in the haze
+-- Rustrock Canyon: the sun going down behind black hills
 scenes[2] = function(scene: Scene): { Follow }
-	local folder, random = scene.folder, scene.random
-	buildClouds(scene, 0.6)
-	along(scene, 450, 90, 170, function(x: number, height: number)
-		buildMesa(folder, x, height + random:NextNumber(20, 75), random:NextNumber(60, 120), random:NextNumber(-390, -330), 0.66)
-	end)
-	along(scene, 250, 95, 180, function(x: number, height: number)
-		buildMesa(folder, x, height + random:NextNumber(0, 34), random:NextNumber(45, 90), random:NextNumber(-220, -180), 0.42)
-	end)
-	along(scene, 120, 120, 230, function(x: number, height: number)
-		buildMesa(folder, x, height + random:NextNumber(-20, 6), random:NextNumber(40, 75), random:NextNumber(-105, -85))
-	end)
-	return { buildSun(folder, palette.turfHighlight), buildFloor(scene, faded(palette.turf, 0.2), faded(palette.far, 0.3)) }
+	local random = scene.random
+	buildClouds(scene, 0.4)
+	local far, near = palette.far, palette.extras.near
+	return {
+		buildBigSun(scene, palette.extras.sun, palette.extras.glow, 14, 20, 16),
+		buildStrip(scene, -420, far, 0, function(strip: Instance)
+			for index = 0, 8 do
+				-- Low flat-topped hills
+				local x, width = index * 78, random:NextNumber(40, 90)
+				PartKit.block(strip, Vector3.new(width, 14, 1), CFrame.new(x, 0, 0), far, FAR)
+				PartKit.block(strip, Vector3.new(width * 0.5, 14, 1), CFrame.new(x + width * 0.12, 6 + index % 3 * 3, 0), far, FAR)
+				PartKit.blob(strip, Vector3.new(width * 2, 16, 1), CFrame.new(x + 36, 0, 0), far, FAR)
+				if index % 2 == 0 then
+					buildFarCactus(strip, x + 40, 4, 26, far)
+				end
+			end
+		end),
+		buildStrip(scene, -230, near, 0.075, function(strip: Instance)
+			for index = 0, 6 do
+				PartKit.blob(strip, Vector3.new(200, 22, 2), CFrame.new(index * 100, 0, -1), near, FAR)
+				PartKit.blob(strip, Vector3.new(170, 9, 1), CFrame.new(index * 100 + 40, -14 - index % 2 * 9, 2), far, FAR)
+				buildFarCactus(strip, index * 100 + random:NextNumber(0, 70), 2, random:NextNumber(18, 30), near:Lerp(palette.plant, 0.22))
+			end
+		end),
+	}
 end
 
 local function buildPeak(folder: Instance, x: number, top: number, half: number, z: number, fade: number)

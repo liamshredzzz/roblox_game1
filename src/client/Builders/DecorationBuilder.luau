@@ -35,30 +35,32 @@ end
 
 -- Sunshine Shores ----------------------------------------------------------------
 
+-- A pair of tall palms that lean apart, with big drooping leaves
 local function buildPalm(folder: Instance, x: number, y: number, z: number, random: Random)
-	local height = random:NextNumber(9, 14)
-	local bend = random:NextNumber(-2.5, 2.5)
-	local previous = Vector3.new(x, y - 0.5, z)
-	for step = 1, 5 do
-		local t = step / 5
-		local point = Vector3.new(x + bend * t * t, y + height * t, z)
-		PartKit.rod(folder, 0.62 - 0.05 * step, previous, point, if step % 2 == 0 then palette.woodDark else palette.wood)
-		previous = point
-	end
-	for index = 0, 6 do
-		local side = if index % 2 == 0 then 1 else -1
-		local droop = -0.15 - 0.17 * index
-		local length = random:NextNumber(5, 6.5)
-		local yaw = random:NextNumber(-0.5, 0.5)
-		PartKit.blob(
-			folder,
-			Vector3.new(length, 0.7, 1.7),
-			CFrame.new(previous) * CFrame.Angles(0, yaw, side * (droop + 0.35)) * CFrame.new(side * length * 0.45, 0, 0),
-			if index % 3 == 0 then palette.turf else palette.plant
-		)
-	end
-	for index = -1, 1 do
-		PartKit.ball(folder, 0.5, previous + Vector3.new(index * 0.7, -0.6, 0.5), palette.woodDark)
+	local trunk = Color3.fromHex("#A08D80")
+	for tree = 1, 2 do
+		local height = random:NextNumber(13, 21)
+		local bend = (tree - 1.45) * random:NextNumber(5, 8)
+		local depth = z - tree * 0.9
+		local previous = Vector3.new(x + tree * 1.6, y - 1, depth)
+		for step = 1, 3 do
+			local t = step / 3
+			local point = Vector3.new(x + tree * 1.6 + bend * t * t, y + height * t, depth)
+			PartKit.rod(folder, 0.95 - 0.12 * step, previous, point, if step % 2 == 0 then trunk else trunk:Lerp(palette.woodDark, 0.25))
+			previous = point
+		end
+		for index = 0, 5 do
+			-- Out in a fan, each leaf in two pieces so that it bends down
+			local angle = math.rad(-25 + index * 46)
+			local out = Vector3.new(math.cos(angle), math.sin(angle), 0)
+			local length = random:NextNumber(4.2, 5.4)
+			local elbow = previous + out * length
+			local droop = Vector3.new(out.X * 0.75, math.min(out.Y, 0.3) - 0.75, 0).Unit
+			local color = if index % 2 == 0 then palette.plant else palette.plant:Lerp(palette.extras.leafDark, 0.55)
+			local at = Vector3.new(0, 0, (index % 3) * 0.4)
+			PartKit.blob(folder, Vector3.new(length * 1.35, 2.5, 0.7), PartKit.between(previous + at, elbow + at), color)
+			PartKit.blob(folder, Vector3.new(length * 1.15, 1.9, 0.6), PartKit.between(elbow + at - droop, elbow + at + droop * length * 0.8), color)
+		end
 	end
 end
 
@@ -310,10 +312,12 @@ local function decorateOne(folder: Instance, track: Track, world: number, x: num
 	local kind = random:NextInteger(1, 12)
 	local back = random:NextNumber(-13, -9)
 	if world == 1 then
-		if kind <= 4 then
+		if kind <= 3 then
 			buildPalm(folder, x, y, random:NextNumber(-13, -10), random)
-		elseif kind <= 7 then
+		elseif kind <= 4 then
 			buildBush(folder, x, y, random:NextNumber(-13, -6), random)
+		elseif kind <= 7 then
+			return
 		elseif kind == 8 then
 			buildUmbrella(folder, x, y, -10)
 		elseif kind == 9 then

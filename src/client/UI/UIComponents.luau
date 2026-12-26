@@ -210,6 +210,38 @@ function UIComponents.bar(parent: Instance, x: number, y: number, length: number
 	return bar
 end
 
+-- The same with square ends
+function UIComponents.box(parent: Instance, x: number, y: number, length: number, thickness: number, turn: number, color: Color3): Frame
+	local box = Instance.new("Frame")
+	box.AnchorPoint = Vector2.new(0.5, 0.5)
+	box.Position = UDim2.fromScale(x, y)
+	box.Size = UDim2.fromScale(length, thickness)
+	box.Rotation = turn
+	box.BackgroundColor3 = color
+	box.BorderSizePixel = 0
+	box.Parent = parent
+	return box
+end
+
+-- A rough stroke of black paint to write on. Its ragged ends stick out past size.
+function UIComponents.brush(parent: Instance, size: UDim2): Frame
+	local holder = Instance.new("Frame")
+	holder.BackgroundTransparency = 1
+	holder.Size = size
+	local bristles = {
+		-- middle x, middle y, length, thickness, turn
+		{ 0.52, 0.09, 0.8, 0.1, -1 }, { 0.47, 0.2, 1.02, 0.17, 0.5 }, { 0.53, 0.36, 1.12, 0.2, -0.6 },
+		{ 0.48, 0.53, 1.08, 0.22, 0.4 }, { 0.54, 0.7, 1.16, 0.2, -0.5 }, { 0.46, 0.84, 0.98, 0.16, 0.8 },
+		{ 0.6, 0.95, 0.72, 0.08, -0.8 }, { 1.1, 0.5, 0.16, 0.05, -2 }, { -0.09, 0.66, 0.14, 0.05, 2 }, { 1.06, 0.16, 0.12, 0.05, -3 },
+	}
+	for _, bristle in bristles do
+		local stroke = UIComponents.box(holder, bristle[1], bristle[2], bristle[3], bristle[4], bristle[5], Theme.Ride.ink)
+		stroke.Name = "Bristle"
+	end
+	holder.Parent = parent
+	return holder
+end
+
 -- An arrowhead. Turn 0 points up and turns go clockwise, in degrees.
 function UIComponents.arrow(parent: Instance, x: number, y: number, size: number, turn: number, color: Color3): Frame
 	local holder = Instance.new("Frame")
