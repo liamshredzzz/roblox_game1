@@ -46,6 +46,7 @@ local worlds = sheet("Levels", "Worlds")
 local menu = fake.playerGui:FindFirstChild("MainMenu")
 local garage = fake.playerGui:FindFirstChild("Garage")
 local settings = sheet("Settings", "Settings")
+local shop = fake.playerGui:FindFirstChild("Shop")
 
 local function frames(seconds, fps)
 	for _ = 1, seconds * (fps or 60) do
@@ -54,7 +55,7 @@ local function frames(seconds, fps)
 end
 
 local function press(key)
-	fake.signalOf(UserInputService, "InputBegan"):Fire({ KeyCode = { Name = key } })
+	fake.signalOf(UserInputService, "InputBegan"):Fire({ KeyCode = harness.Enum.KeyCode[key] })
 end
 
 local function touch(name)
@@ -67,8 +68,8 @@ end
 
 -- Taps a button on whichever panel is open.
 local function button(text)
-	for _, panel in { settings, garage, menu, pausePanel, results, worlds, levels } do
-		if (if panel == menu or panel == garage then panel.Enabled else panel.Visible) then
+	for _, panel in { settings, shop, garage, menu, pausePanel, results, worlds, levels } do
+		if (if panel:IsA("ScreenGui") then panel.Enabled else panel.Visible) then
 			for _, item in panel:GetDescendants() do
 				local face = item:IsA("TextButton") and item:FindFirstChild("Face")
 				local label = face and face:FindFirstChild("Label")
@@ -352,8 +353,11 @@ test("a bike can be bought and ridden, and settings changed", function()
 	assert(session.profile().bike == "bluebolt" and session.profile().coins == before - 250, "not bought")
 	assert(shows(garage, "You are riding this one"))
 	button("Bike12")
-	assert(shows(garage, "Coming with VIP"))
+	assert(shows(garage, "Find it in the shop"))
 	button("Action")
+	assert(shop.Enabled and not garage.Enabled and shows(shop, "ROYAL FLAME"), "did not go to the bike in the shop")
+	button("Back")
+	assert(garage.Enabled and not shop.Enabled, "did not come back from the shop")
 	assert(session.profile().bike == "bluebolt", "rode a locked bike")
 	button("Back")
 	assert(menu.Enabled and not workspace.World:FindFirstChild("Garage"), "left the garage behind")

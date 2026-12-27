@@ -165,7 +165,7 @@ local function showWorld(number: number)
 		tile.name.Text = info.levels[index]
 		tile.stars.holder.Visible = open
 		tile.stars.set(if record then record.stars else 0)
-		tile.detail.Text = if not exists then "Coming soon" elseif not open then `Finish level {level - 1}` elseif finished then FormatTime(record.best) else "Not ridden yet"
+		tile.detail.Text = if not exists then "Coming soon" elseif not open then `Finish level {level - 1}` elseif finished then FormatTime(record.best) elseif table.find(profile.skipped, level) then "Skipped" else "Not ridden yet"
 	end
 end
 

@@ -23,6 +23,7 @@ export type Actions = {
 	restart: () -> (),
 	levels: () -> (),
 	settings: () -> (),
+	shop: () -> (),
 }
 
 local GameplayHUD = {}
@@ -105,6 +106,22 @@ local function buildHud(gui: ScreenGui, actions: Actions)
 	UI.coin(purse, 20, UDim2.fromScale(0.5, 0.5))
 	coins = write(tools, "0", 24, UDim2.fromOffset(40, BUTTON), UDim2.fromOffset(42, 0))
 	coins.TextXAlignment = Enum.TextXAlignment.Left
+
+	-- Under the other buttons, where it is out of the way of the clock on a phone
+	local shop = UI.brush(gui, UDim2.fromOffset(112, 40))
+	shop.AnchorPoint = Vector2.new(1, 0)
+	shop.Position = UDim2.new(1, -4, 0, BUTTON + 12)
+	local enter = iconButton(shop, 0, actions.shop)
+	enter.Name = "Shop"
+	enter.Size = UDim2.fromScale(1, 1)
+	local cart = UI.icon(enter, 26, UDim2.fromOffset(24, 20))
+	UI.box(cart, 0.12, 0.2, 0.24, 0.12, 0, Theme.Ride.chalk)
+	UI.box(cart, 0.27, 0.42, 0.12, 0.54, -14, Theme.Ride.chalk)
+	UI.round(UI.box(cart, 0.65, 0.43, 0.68, 0.36, 0, Theme.Ride.paint), UDim.new(0.2, 0))
+	UI.box(cart, 0.62, 0.69, 0.62, 0.1, 0, Theme.Ride.chalk)
+	UI.dot(cart, 0.44, 0.87, 0.2, Theme.Ride.chalk)
+	UI.dot(cart, 0.82, 0.87, 0.2, Theme.Ride.chalk)
+	write(enter, "SHOP", 22, UDim2.new(1, -44, 1, 0), UDim2.fromOffset(42, 0)).TextXAlignment = Enum.TextXAlignment.Left
 
 	local timer = UI.brush(gui, UDim2.fromOffset(196, 58))
 	timer.AnchorPoint = Vector2.new(0.5, 0)

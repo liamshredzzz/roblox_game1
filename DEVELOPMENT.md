@@ -6,13 +6,13 @@
 |---|---|
 | `src/shared/Physics` | The bike simulation and collision. No Roblox instances, so it can be tested anywhere |
 | `src/shared/Levels` | Every level, the pen that draws tracks, and a check for mistakes |
-| `src/shared/Rules` | Star ratings, what is unlocked, settings |
+| `src/shared/Rules` | Star ratings, what is unlocked, settings, what a purchase gives (`Shop`) |
 | `src/shared/Net.luau` | Everything the server and devices say to each other |
-| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`), sounds (`SoundConfig`), bikes (`BikeConfig`) |
+| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`), sounds (`SoundConfig`), bikes (`BikeConfig`), the shop (`ShopConfig`, `SkinConfig`) and its Roblox IDs (`MonetizationConfig`) |
 | `src/client/Controllers` | Riding, camera, input, effects, sound, talking to the server |
-| `src/client/Builders` | Bike, level, obstacles and scenery, built from parts |
-| `src/client/UI` | Main menu, world map, garage, settings, HUD, results, touch buttons |
-| `src/server` | Judges runs, pays out coins and stars, sells bikes, saves progress |
+| `src/client/Builders` | Bike, level, obstacles, scenery, trails and crash effects, built from parts |
+| `src/client/UI` | Main menu, world map, garage, shop, settings, HUD, results, touch buttons |
+| `src/server` | Judges runs, pays out coins and stars, sells bikes, checks purchases with Roblox, saves progress |
 | `tests` | Checks that run without Roblox |
 
 ## Decisions
@@ -92,7 +92,24 @@ most of the view is what is coming. `GameConfig.Camera` sets it as a share of th
 view, so it is the same on a phone and a tablet.
 
 **Every bike rides the same.** `BikeConfig` holds only colours and how to get each
-one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
+one: with coins, by finishing a world, or from the shop.
+
+**The server asks Roblox what a player owns** (`ShopService`). A device can only ask to
+put something on, take it off, choose colours or use a skip, and each is checked
+against what the server knows. Passes are never written to the save, so a refund takes
+them away again and a damaged save cannot grant one. What is worn is saved, and simply
+does not show while it is not owned.
+
+**A receipt counts once.** Skip Level is paid out in `ProcessReceipt`. The purchase is
+remembered in the save together with the skip, and Roblox is told that it is done only
+once that save is written. Until then Roblox sends it again.
+
+**Skips give nothing but the next level**: no stars, coins, best time or finished world.
+Nothing in the shop is offered after a crash, and nothing in it is random.
+
+**One list says what is in the shop** (`ShopConfig`). An entry's `slot` is what it is worn
+as, and `sold` names the pass it comes with. `scripts/shop_items.json` holds what is
+created at Roblox. A test keeps the two and `MonetizationConfig` in step.
 
 **Every button comes from `UIComponents.button`.** The button itself is an
 invisible touch area; what shows is its `Face`, sitting on a darker `Lip` that it
@@ -192,10 +209,10 @@ seconds of riding is roughly 1,400 to 1,700 studs.
 | 3. Visual polish: menus, results, sound | Built |
 | 4. Progression: saving, garage, settings | Built. Waiting for a test on a real device |
 | 5. The other 45 levels and four worlds | Built. Waiting for a test on a real device |
-| 6. Shop | Not started. Needs product IDs |
+| 6. Shop | Built. Needs its items created and their IDs (docs/SHOP_SETUP.md), then a test on a real device |
 | 7. Leaderboards | Not started |
 | 8. Final checks | Not started |
 
 Still to supply: every
-gamepass and product ID. The leaderboards and shop buttons say that they open
-later.
+pass and product ID. Until then the shop says that each item is coming soon. The
+leaderboards button says that they open later.

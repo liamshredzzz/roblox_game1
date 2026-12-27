@@ -36,6 +36,7 @@ function RewardService.award(profile: Net.Profile, level: LevelRegistry.Level, v
 		pickups = verdict.pickups * EconomyConfig.pickup,
 		stunts = stuntCoins(verdict.stunts),
 		world = 0,
+		double = 0,
 		total = 0,
 	}
 
@@ -46,7 +47,9 @@ function RewardService.award(profile: Net.Profile, level: LevelRegistry.Level, v
 	if not worldBefore and Progress.worldFinished(profile, level.world) then
 		reward.world = EconomyConfig.worldComplete
 	end
-	reward.total = reward.finish + reward.stars + reward.pickups + reward.stunts + reward.world
+	local earned = reward.finish + reward.stars + reward.pickups + reward.stunts + reward.world
+	reward.double = if Progress.ownsItem(profile, "doubleCoins") then earned else 0
+	reward.total = earned + reward.double
 	profile.coins += reward.total
 
 	return {

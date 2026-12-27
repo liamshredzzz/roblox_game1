@@ -18,6 +18,9 @@ installed. GitHub runs it on every pull request and before every publish.
 - `tests/rules.luau` tries to cheat the server, and checks what runs earn,
   what is unlocked, what bikes cost, and that saves survive failures, a second
   server, a dead server and damaged data.
+- `tests/shop.luau` presses every button in the shop, buys, wears and rides with
+  things, and tries to get them without paying: faked purchases, messages sent straight
+  to the server, repeated receipts, failed saves, refunds and free trials.
 - `tests/client.luau` runs the server and the client together against a stand-in
   for Roblox, and plays the levels with keys and touches.
 
@@ -55,4 +58,12 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The server accepts real runs, on a slow connection too
 - [ ] The ride is smooth, with no stutter
 - [ ] The Roblox menu pauses the ride
+- [ ] The shop fits the screen, its pictures are drawn, and it scrolls under a thumb
+- [ ] Each item in the shop: the price shows, a test purchase in Studio unlocks it, and it
+      can be put on and taken off
+- [ ] Things bought and worn are still there after leaving and rejoining
+- [ ] Skip Level opens the next level, and can be bought again
+- [ ] Trails and crash effects look good and stay smooth on an older tablet
+- [ ] The VIP tag shows in the chat
+- [ ] The shop works with a gamepad on a console
 - [ ] Two players in one server do not see or affect each other

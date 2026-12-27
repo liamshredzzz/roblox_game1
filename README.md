@@ -3,9 +3,9 @@
 A side-scrolling motorcycle stunt game for Roblox: ride, jump, flip, crash and
 try again.
 
-**Status: Phase 5, all 50 levels.** A main menu, a world map and five worlds of ten
-levels, with checkpoints, star times, coins, stunts, a garage of 12 bikes and
-settings, on keyboard, touch and gamepad. Progress is saved, and its sounds are
+**Status: Phase 6, the shop.** A main menu, a world map and five worlds of ten
+levels, with checkpoints, star times, coins, stunts, a garage of 16 bikes, a shop
+and settings, on keyboard, touch and gamepad. Progress is saved, and its sounds are
 original too. See [DEVELOPMENT.md](DEVELOPMENT.md) for what is done
 and what comes next.
 
@@ -36,6 +36,12 @@ Every change merged to `main` is tested, built with [Rojo](https://rojo.space) a
   re-run the failed job.
 
 To check which version is running, pause the game: it is written at the bottom of the panel.
+
+## The shop
+
+Bikes, trails, rider skins, crash effects and passes for Robux. All of it is looks, except
+2x Coins and Skip Level. Nothing is on sale until its ID is filled in:
+[docs/SHOP_SETUP.md](docs/SHOP_SETUP.md) says what to create and where each ID goes.
 
 ## Adding or changing a sound
 

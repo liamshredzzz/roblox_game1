@@ -5,10 +5,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
-local BikeConfig = require(Shared.Config.BikeConfig)
 local BikeBuilder = require(script.Parent.Parent.Builders.BikeBuilder)
 local CameraController = require(script.Parent.CameraController)
 local CollisionGeometry = require(Shared.Physics.CollisionGeometry)
+local CrashEffect = require(script.Parent.Parent.Builders.CrashEffect)
 local DemoRider = require(script.Parent.DemoRider)
 local EffectsController = require(script.Parent.EffectsController)
 local EnvironmentBuilder = require(script.Parent.Parent.Builders.EnvironmentBuilder)
@@ -19,12 +19,15 @@ local InputController = require(script.Parent.InputController)
 local LevelBuilder = require(script.Parent.Parent.Builders.LevelBuilder)
 local LevelRegistry = require(Shared.Levels.LevelRegistry)
 local MotorcycleSimulation = require(Shared.Physics.MotorcycleSimulation)
+local NameTag = require(script.Parent.Parent.Builders.NameTag)
 local Net = require(Shared.Net)
 local ObstacleBuilder = require(script.Parent.Parent.Builders.ObstacleBuilder)
 local PhysicsConfig = require(Shared.Config.PhysicsConfig)
+local Shop = require(Shared.Rules.Shop)
 local SoundController = require(script.Parent.SoundController)
 local Theme = require(Shared.Config.Theme)
 local TrackBuilder = require(Shared.Levels.TrackBuilder)
+local TrailEffect = require(script.Parent.Parent.Builders.TrailEffect)
 
 local NO_INPUT: MotorcycleSimulation.Input = { throttle = false, brake = false, lean = 0 }
 local COAST: MotorcycleSimulation.Input = { throttle = false, brake = true, lean = 0 }
@@ -36,6 +39,14 @@ local COIN_REACH = 3.4 * SIZE
 local NICE_AIR_SECONDS = 0.75
 local NICE_LANDING_SPEED = 30
 local NICE_WAIT = 0.35
+-- Trails come from the back wheel, once the bike is going this fast.
+local TRAIL_X, TRAIL_Y = -2.4 * SIZE, -0.4 * SIZE
+local TRAIL_SPEED = 9
+-- Stunt animations are for jumps this long and high, so that the rider is back on
+-- the pegs to land.
+local STUNT_AIR_SECONDS = 0.22
+local STUNT_HEIGHT = 7
+local OUT_OF_SIGHT = 9000 -- behind the camera
 
 -- The rider or a wheel, tumbling by itself after a crash
 type Loose = { x: number, y: number, angle: number, vx: number, vy: number, spin: number, radius: number }
@@ -71,7 +82,13 @@ local scenery: LevelBuilder.Level
 local environment: EnvironmentBuilder.Environment
 local obstacles: ObstacleBuilder.Obstacles
 local bike: BikeBuilder.Bike
-local painted: BikeConfig.Paint? = nil
+local look: Shop.Look? = nil
+local trail: TrailEffect.Trail? = nil
+local crashEffect: CrashEffect.Crash? = nil
+local tag: NameTag.Tag? = nil
+local calm = false
+local stunt = 1
+local flair = 0 -- how far into a stunt animation the rider is
 local autoRestart = true
 local state: MotorcycleSimulation.State
 local lastGround = 0
@@ -99,6 +116,10 @@ local function spawnAt(marker: TrackBuilder.Marker)
 	lastAirTime = 0
 	niceLandingIn = 0
 	lastGround = marker.y
+	flair = 0
+	if trail then
+		trail.clear()
+	end
 	CameraController.snap(state.y)
 end
 
@@ -202,7 +223,13 @@ local function handleEvents()
 				EffectsController.splash(state.x, state.y + 4)
 			else
 				loseWheels()
-				EffectsController.crash(state.x, state.y)
+				if not crashEffect then
+					EffectsController.crash(state.x, state.y)
+				end
+			end
+			local effect, wearing = crashEffect, look
+			if effect and wearing then
+				effect.play(state.x, state.y, state.angle, wearing)
 			end
 			if not ride.demo then
 				local fell = event.reason == "fell"
@@ -323,9 +350,22 @@ local function draw(dt: number)
 	end
 	lean += (target - lean) * (1 - math.exp(-12 * dt))
 
+	-- A stunt animation in every big jump, a different one each time
+	local stunting = look ~= nil
+		and look.stunts
+		and not state.crashed
+		and state.airTime > STUNT_AIR_SECONDS
+		and y - lastGround > STUNT_HEIGHT
+	if stunting and flair < 0.02 then
+		stunt = stunt % BikeBuilder.stunts + 1
+	end
+	flair += ((if stunting then 1 else 0) - flair) * (1 - math.exp(-11 * dt))
+
+	-- The crash effect may be the bike itself falling to bits.
+	local depth = if state.crashed and crashEffect and crashEffect.hidesBike then OUT_OF_SIGHT else 0
 	local riderCFrame: CFrame? = nil
 	if thrown then
-		riderCFrame = CFrame.new(thrown.x, thrown.y, 0) * CFrame.Angles(0, 0, thrown.angle)
+		riderCFrame = CFrame.new(thrown.x, thrown.y, depth) * CFrame.Angles(0, 0, thrown.angle)
 	end
 	-- Loose wheels are placed relative to the bike, like any others.
 	local rearX, rearY, rearSpin = pose.rearX, pose.rearY, pose.rearSpin
@@ -340,13 +380,29 @@ local function draw(dt: number)
 		frontX, frontY, frontSpin = seen(wheels[2])
 	end
 	bike.move(
-		CFrame.new(x, y, 0) * CFrame.Angles(0, 0, pose.angle),
+		CFrame.new(x, y, depth) * CFrame.Angles(0, 0, pose.angle),
 		Vector3.new(rearX, rearY, 0),
 		rearSpin,
 		Vector3.new(frontX, frontY, 0),
 		frontSpin,
-		{ lean = lean, limbs = if thrown then 1 else 0, thrown = riderCFrame }
+		{ lean = lean, limbs = if thrown then 1 else 0, thrown = riderCFrame, stunt = stunt, flair = flair }
 	)
+
+	if trail then
+		if not state.crashed and state.vx ^ 2 + state.vy ^ 2 > TRAIL_SPEED ^ 2 then
+			local cos, sin = math.cos(pose.angle), math.sin(pose.angle)
+			trail.update(x + TRAIL_X * cos - TRAIL_Y * sin, y + TRAIL_X * sin + TRAIL_Y * cos, dt)
+		else
+			trail.fade(dt)
+		end
+	end
+	if crashEffect then
+		crashEffect.update(dt)
+	end
+	if tag then
+		tag.move(x, y)
+		tag.show(not state.crashed and not ride.demo)
+	end
 
 	if state.rear.grounded and held.throttle and math.abs(state.vx) > 3 then
 		local cos, sin = math.cos(pose.angle), math.sin(pose.angle)
@@ -478,14 +534,44 @@ function RideController.load(level: LevelRegistry.Level, demo: boolean?)
 	RideController.restart()
 end
 
--- Changes to another bike. It rides the same.
-function RideController.setPaint(paint: BikeConfig.Paint)
-	if paint ~= painted then
-		if painted then
+-- Changes the bike, the rider and their effects. It rides the same.
+function RideController.setLook(new: Shop.Look)
+	local old = look
+	look = new
+	if not old or new.key ~= old.key then
+		if old then
 			bike.model:Destroy()
 		end
-		painted = paint
-		bike = BikeBuilder.build(world, paint)
+		bike = BikeBuilder.build(world, new.paint, new.skin)
+	end
+	if not old or new.trail ~= old.trail then
+		if trail then
+			trail.destroy()
+		end
+		trail = if new.trail then TrailEffect.build(world, new.trail, calm) else nil
+	end
+	if not old or new.crash ~= old.crash then
+		if crashEffect then
+			crashEffect.destroy()
+		end
+		crashEffect = if new.crash then CrashEffect.build(world, new.crash) else nil
+	end
+	if not old or new.tag ~= old.tag then
+		if tag then
+			tag.destroy()
+		end
+		tag = if new.tag then NameTag.build(world) else nil
+	end
+end
+
+-- Shorter trails, for a calmer picture.
+function RideController.setCalm(on: boolean)
+	if on ~= calm then
+		calm = on
+		if trail and look and look.trail then
+			trail.destroy()
+			trail = TrailEffect.build(world, look.trail, calm)
+		end
 	end
 end
 
