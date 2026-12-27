@@ -16,9 +16,13 @@ local GROUND_DEPTH = 45 -- how far solid ground extends below the track
 local FALL_DEPTH = 17 -- falling this far below the track nearby is a crash
 local FALL_REACH = 70
 local FALL_CELL = 20
+local ROOF_THICKNESS = 60
+-- From the ground to the top of the helmet
+local RIDER_REACH = 6 * PhysicsConfig.size
 
 -- ice and belt look like ground and boardwalk, but slip and carry the bike along.
-export type Style = "ground" | "wood" | "ice" | "belt"
+-- hanging is a sagging bridge of planks on chains.
+export type Style = "ground" | "wood" | "ice" | "belt" | "hanging"
 
 export type Chain = {
 	style: Style,
@@ -31,9 +35,9 @@ export type Chain = {
 -- What an obstacle is, which decides how it is drawn
 export type Look =
 	"plank" | "platform" | "bumper" | "spring" | "ramp" | "blade"
-	| "cart" | "lift" | "carriage" | "gear" | "piston" -- to ride on
+	| "seesaw" | "boat" | "cart" | "lift" | "carriage" | "gear" | "piston" -- to ride on
 	| "booster" -- throws the bike forward
-	| "wreckingBall" | "saw" | "crusher" | "icicle" | "rock" | "tnt" | "snowball" | "geyser" -- to stay clear of
+	| "wreckingBall" | "saw" | "crusher" | "icicle" | "rock" | "tnt" | "charge" | "snowball" | "geyser" -- to stay clear of
 
 -- Large scenery that a level is built around. It never gets in the way.
 export type PropKind = "lighthouse" | "bigWheel" | "rails" | "tower" | "volcano"
@@ -50,6 +54,9 @@ export type Obstacle = {
 	surface: CollisionGeometry.SurfaceOptions?,
 }
 
+-- Rock over the track: its underside, from left to right
+export type Roof = { points: { Point } }
+
 export type Marker = { x: number, y: number }
 export type Sign = { x: number, y: number, text: string }
 
@@ -63,6 +70,7 @@ export type Track = {
 	signs: { Sign },
 	props: { Prop },
 	chases: { CollisionGeometry.Chase },
+	roofs: { Roof },
 	start: Marker,
 	checkpoints: { Marker },
 	finish: Marker?,
@@ -81,6 +89,7 @@ type Fields = {
 	y: number,
 	angle: number,
 	groundCoins: { { x: number, y: number, height: number } },
+	caves: { { from: number, to: number, height: number } },
 }
 export type TrackBuilder = typeof(setmetatable({} :: Fields, TrackBuilder))
 
@@ -97,6 +106,7 @@ function TrackBuilder.new(id: string, name: string, x: number, y: number): Track
 			signs = {},
 			props = {},
 			chases = {},
+			roofs = {},
 			start = { x = x, y = y },
 			checkpoints = {},
 			finish = nil,
@@ -109,6 +119,7 @@ function TrackBuilder.new(id: string, name: string, x: number, y: number): Track
 		y = y,
 		angle = 0,
 		groundCoins = {},
+		caves = {},
 	}
 	return setmetatable(fields, TrackBuilder)
 end
@@ -169,7 +180,7 @@ local function newChain(self: TrackBuilder, style: Style, flow: number?)
 	self.chain = {
 		style = style,
 		top = { { x = self.x, y = self.y } },
-		thickness = if style == "wood" then 1.4 elseif style == "belt" then 2.2 else nil,
+		thickness = if style == "wood" then 1.4 elseif style == "belt" then 2.2 elseif style == "hanging" then 1 else nil,
 		surface = if style == "ice" then { grip = ICE_GRIP } elseif flow then { flow = flow } else nil,
 	}
 	table.insert(self.track.chains, self.chain)
@@ -273,10 +284,13 @@ export type Ferry = {
 	style: Style?,
 }
 
+-- Longer at each end than asked for, so that the bike does not stand across the gap
+local FERRY_SPARE = 2.5
+
 -- A jump on to something that moves, and off the end of it on to level ground.
 function TrackBuilder.ferry(self: TrackBuilder, ferry: Ferry): TrackBuilder
 	takeOff(self, ferry.degrees)
-	self:platform(ferry.reach + ferry.length / 2, -ferry.drop, ferry.length, ferry.motion, ferry.look)
+	self:platform(ferry.reach + ferry.length / 2, -ferry.drop, ferry.length + 2 * FERRY_SPARE, ferry.motion, ferry.look)
 	return self:gap(ferry.reach + ferry.length + ferry.after, -(ferry.drop + ferry.down), ferry.style):straight(30)
 end
 
@@ -405,6 +419,7 @@ end
 
 -- Things that hurt --------------------------------------------------------------
 
+local CHARGE_DROP = 6.5 -- from a bridge to the dynamite under it
 local HAZARD: CollisionGeometry.SurfaceOptions = { hazard = true }
 
 local function round(radius: number, sides: number): { Point }
@@ -539,6 +554,91 @@ function TrackBuilder.chase(
 	return self
 end
 
+-- Set pieces ---------------------------------------------------------------------
+
+-- A bridge that sags between two cliffs, `rise` higher at the far end, which it
+-- leaves going upward. Start it on level ground. `crates` of dynamite can be slung
+-- under it; each blows up just behind a rider who keeps moving.
+function TrackBuilder.hanging(self: TrackBuilder, length: number, sag: number, rise: number?, crates: number?): TrackBuilder
+	local up = rise or 0
+	self:become("hanging")
+	local startX, startY = self.x, self.y
+	local function height(t: number): number
+		return startY + up * t - 4 * sag * t * (1 - t)
+	end
+	for index = 1, crates or 0 do
+		local t = (index - 0.5) / (crates or 1)
+		addObstacle(self, {
+			look = "charge",
+			x = startX + length * t,
+			y = height(t) - CHARGE_DROP,
+			points = round(8, 12),
+			motion = { kind = "blast", ahead = 0, fuse = 0.42 },
+			surface = HAZARD,
+		})
+	end
+	local steps = math.ceil(length / 4)
+	for step = 1, steps do
+		local t = step / steps
+		moveTo(self, startX + length * t, height(t))
+	end
+	return self:gap(0.1, 0)
+end
+
+-- A slab on a trestle in a gap `reach` wide. It rests with its far end up, like a
+-- ramp, and tips forward under the bike. The ground beyond is `drop` lower.
+function TrackBuilder.seesaw(self: TrackBuilder, length: number, degrees: number, drop: number, style: Style?): TrackBuilder
+	local SPACE = 3
+	local half = length / 2
+	local across = half * math.cos(math.rad(degrees))
+	addObstacle(self, {
+		look = "seesaw",
+		x = self.x + SPACE + across,
+		y = self.y + half * math.sin(math.rad(degrees)) - 0.3,
+		points = box(-half, half, 0, -2.4),
+		motion = { kind = "tip", from = degrees, to = -degrees, seconds = 0.9 },
+	})
+	return self:gap(2 * across + 2 * SPACE + 6, -drop, style)
+end
+
+-- A boat in a gap, rocking on the waves. Its deck is `drop` below the jump that
+-- leads to it, and the ground beyond is `down` lower than the deck.
+function TrackBuilder.boat(
+	self: TrackBuilder,
+	reach: number,
+	drop: number,
+	length: number,
+	after: number,
+	down: number,
+	style: Style?
+): TrackBuilder
+	addObstacle(self, {
+		look = "boat",
+		x = self.x + reach + length / 2,
+		y = self.y - drop,
+		points = box(-length / 2, length / 2, 0, -4),
+		motion = { kind = "swing", degrees = 4, period = 3.2 },
+	})
+	return self:gap(reach + length + after, -(drop + down), style)
+end
+
+-- Rock closes over the track from here until daylight(), `height` above it.
+function TrackBuilder.cave(self: TrackBuilder, height: number): TrackBuilder
+	table.insert(self.caves, { from = self.x, to = self.x, height = height })
+	return self
+end
+
+function TrackBuilder.daylight(self: TrackBuilder): TrackBuilder
+	self.caves[#self.caves].to = self.x
+	return self
+end
+
+-- A loop with a giant blade turning in the middle of it.
+function TrackBuilder.sawLoop(self: TrackBuilder, radius: number): TrackBuilder
+	self:loop(radius)
+	return self:saw(0, radius, radius - RIDER_REACH - 1.6, { kind = "still" })
+end
+
 -- Things that move the bike along ------------------------------------------------
 
 -- A strip on level ground that shoots the bike forward.
@@ -595,7 +695,7 @@ end
 
 -- A turning wheel in a gap, to ride over the top of. A negative period turns its
 -- top forward.
-function TrackBuilder.gear(self: TrackBuilder, radius: number, period: number): TrackBuilder
+function TrackBuilder.gear(self: TrackBuilder, radius: number, period: number, phase: number?): TrackBuilder
 	-- The wheel stands a little proud of the ground where it meets it.
 	local half = radius * 0.62
 	local rise = radius - math.sqrt(radius * radius - half * half)
@@ -604,7 +704,7 @@ function TrackBuilder.gear(self: TrackBuilder, radius: number, period: number): 
 		x = self.x + half,
 		y = self.y + rise - radius,
 		points = round(radius, 36),
-		motion = { kind = "spin", period = period },
+		motion = { kind = "spin", period = period, phase = phase or 0 },
 	})
 	return self:gap(half * 2, 0)
 end
@@ -757,6 +857,9 @@ function TrackBuilder.build(self: TrackBuilder): Track
 			reachDown(obstacle.x, obstacle.y)
 		end
 	end
+	for _, cave in self.caves do
+		table.insert(self.track.roofs, TrackBuilder.roof(self.track, cave.from, cave.to, cave.height))
+	end
 	for _, chase in self.track.chases do
 		local height = self.track.chains[1].top[1].y
 		for x = chase.from, chase.to + CollisionGeometry.CHASE_SAMPLE, CollisionGeometry.CHASE_SAMPLE do
@@ -767,6 +870,41 @@ function TrackBuilder.build(self: TrackBuilder): Track
 		end
 	end
 	return self.track
+end
+
+-- The underside of the rock over a stretch of track. It follows the highest ground
+-- nearby, so that a bump never narrows the way, and flares at both mouths.
+function TrackBuilder.roof(track: Track, from: number, to: number, height: number): Roof
+	local SPACING, AROUND = 6, 4
+	local ground: { number } = {}
+	local count = math.max(4, math.ceil((to - from) / SPACING))
+	local last = track.chains[1].top[1].y
+	for index = 0, count do
+		local chain, y = TrackBuilder.surface(track, from + (to - from) * index / count)
+		last = if chain then y else last
+		table.insert(ground, last)
+	end
+	local function around(list: { number }, index: number, highest: boolean): number
+		local best, total, number = -math.huge, 0, 0
+		for other = math.max(1, index - AROUND), math.min(#list, index + AROUND) do
+			best = math.max(best, list[other])
+			total += list[other]
+			number += 1
+		end
+		return if highest then best else total / number
+	end
+	local tops: { number } = {}
+	for index = 1, #ground do
+		tops[index] = around(ground, index, true)
+	end
+	local points: { Point } = {}
+	for index = 1, #tops do
+		local x = from + (to - from) * (index - 1) / count
+		local flare = math.max(0, 3 - math.min(index - 1, #tops - index)) * 4
+		local rough = 1.6 * math.sin(x * 0.17) + 1.2 * math.sin(x * 0.43)
+		table.insert(points, { x = x, y = around(tops, index, false) + height + flare + rough })
+	end
+	return { points = points }
 end
 
 -- The piece of track above or below x, and its height there.
@@ -824,6 +962,14 @@ function TrackBuilder.createGeometry(track: Track): CollisionGeometry.Geometry
 		CollisionGeometry.addOutline(geometry, TrackBuilder.outline(track, chain), true, chain.surface)
 	end
 
+	for _, roof in track.roofs do
+		local first, last = roof.points[1], roof.points[#roof.points]
+		local outline = { { x = first.x, y = first.y + ROOF_THICKNESS }, { x = last.x, y = last.y + ROOF_THICKNESS } }
+		for index = #roof.points, 1, -1 do
+			table.insert(outline, roof.points[index])
+		end
+		CollisionGeometry.addOutline(geometry, outline, true)
+	end
 	for _, loop in track.loops do
 		CollisionGeometry.addLoop(geometry, loop)
 	end

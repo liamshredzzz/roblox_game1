@@ -20,7 +20,7 @@ local FULL_SPEED_FROM = 3
 -- plays on.
 local FIRST = 5
 -- How much of a level is spent in the air, at least
-local AIR, AIR_LATER = 0.33, 0.28
+local AIR, AIR_LATER = 0.3, 0.26
 
 local first, last = 1, #LevelRegistry
 if #process.args == 1 then

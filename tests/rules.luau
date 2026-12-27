@@ -18,11 +18,7 @@ local level = LevelRegistry[1]
 local NONE = { frontFlip = 0, backFlip = 0, doubleFlip = 0, wheelie = 0, bigAir = 0 }
 
 local function profile()
-	local levels = {}
-	for index = 1, #LevelRegistry do
-		levels[index] = { stars = 0, best = 0 }
-	end
-	return { coins = 0, levels = levels, bikes = {}, bike = "rookie", settings = Settings.defaults(), saving = true }
+	return SaveData.read({})
 end
 
 -- A run that took a believable time, with everything but the finish done.
@@ -100,6 +96,14 @@ test("silly stunt counts are cut down", function()
 	assert(many.frontFlip + many.bigAir <= 28, "more stunts than fit in the ride")
 end)
 
+test("every landed flip takes half a second off, within reason", function()
+	local flips = { frontFlip = 1, backFlip = 2, doubleFlip = 1, wheelie = 3, bigAir = 2 }
+	local verdict = RunJudge.finish(ridden(25), claim(25, {}, flips), 125)
+	assert(verdict.time == 22.5, `took {verdict.time}`)
+	local cheat = RunJudge.finish(ridden(25), claim(25, {}, { doubleFlip = 900 }), 125)
+	assert(cheat.time >= 15 - 1e-6, `flipped the time down to {cheat.time}`)
+end)
+
 print("Rewards")
 
 local function award(who, time, pickups, stunts, number)
@@ -118,7 +122,7 @@ test("a replay earns 10, and stars only once", function()
 	award(who, 60)
 	assert(who.coins == 70, "one star")
 	assert(award(who, 40).reward.total == 30, "one more star and a replay")
-	local slower = award(who, 50)
+	local slower = award(who, 55)
 	assert(slower.reward.total == 10 and not slower.newBest and slower.best == 40 and slower.stars == 1)
 	assert(who.levels[1].stars == 2, "lost a star")
 end)
@@ -130,7 +134,31 @@ test("stunt coins stop at 40", function()
 	assert(lots.reward.stunts == 40)
 end)
 
+test("2x Coins doubles everything a run earns, and not the star times", function()
+	local plain, double = profile(), profile()
+	double.passes = { "doubleCoins" }
+	local stunts = { frontFlip = 1, backFlip = 0, doubleFlip = 0, wheelie = 0, bigAir = 0 }
+	local one, two = award(plain, 20, 5, stunts), award(double, 20, 5, stunts)
+	assert(two.reward.total == 2 * one.reward.total and two.reward.double == one.reward.total and double.coins == 2 * plain.coins)
+	assert(two.stars == one.stars and two.time == one.time)
+end)
+
 print("Unlocking")
+
+test("a skip opens one level, and does not count as finishing it", function()
+	local who = profile()
+	assert(Progress.skippable(who) == 1)
+	who.skipped = { 1 }
+	assert(Progress.isOpen(who, 2) and not Progress.isOpen(who, 3) and Progress.skippable(who) == 2)
+	for level = 2, 10 do
+		who.levels[level] = { best = 30, stars = 1 }
+	end
+	assert(not Progress.worldFinished(who, 1), "a skipped level finished a world")
+	for level = 1, #LevelRegistry do
+		who.levels[level] = { best = 30, stars = 1 }
+	end
+	assert(Progress.skippable(who) == nil)
+end)
 
 test("levels open one after another", function()
 	local who = profile()
@@ -152,7 +180,7 @@ end)
 test("bikes that are not for coins cannot be bought or ridden", function()
 	local who = profile()
 	who.coins = 1e6
-	for _, id in { "frost", "goldenChampion", "galaxy", "royalFlame", "nothing", 7, {}, 0 / 0 } do
+	for _, id in { "frost", "goldenChampion", "galaxy", "royalFlame", "ghost", "nothing", 7, {}, 0 / 0 } do
 		assert(not GarageService.buy(who, id) and not GarageService.equip(who, id), `got {id}`)
 	end
 	assert(not GarageService.equip(who, "bluebolt"), "rode a bike that is not theirs")
@@ -165,9 +193,9 @@ test("every bike has its own name and a way to get it", function()
 	for _, bike in BikeConfig do
 		assert(not seen[bike.id], `{bike.id} is there twice`)
 		seen[bike.id] = true
-		assert(bike.price or bike.world or bike.level or bike.premium, `{bike.id} cannot be had`)
+		assert(bike.price or bike.world or bike.level or bike.shop, `{bike.id} cannot be had`)
 	end
-	assert(#BikeConfig == 12)
+	assert(#BikeConfig == 16)
 end)
 
 print("Settings")
@@ -290,7 +318,7 @@ test("damaged saves are repaired, and unknown parts kept", function()
 		settings = 3,
 	})
 	assert(who.coins == 0 and who.levels[1].stars == 3 and who.levels[2].best == 0 and who.levels[3].best == 0)
-	assert(#who.bikes == 1 and who.bike == "rookie", "rides a bike that is not theirs")
+	assert(#who.bikes == 1 and Progress.riding(who).id == "rookie", "rides a bike that is not theirs")
 	local stored = { trails = { "spark" }, levels = { ["50"] = { best = 9, stars = 1 } } }
 	SaveData.write(stored, who)
 	assert(stored.trails[1] == "spark" and stored.levels["50"].best == 9)

@@ -22,7 +22,15 @@ return table.freeze({
 		emptyStar = hex("#647789"),
 	}),
 
+	-- What is on screen while riding: paint on black brush strokes
+	Ride = table.freeze({
+		ink = hex("#16120F"),
+		chalk = hex("#ECE7DC"),
+		paint = hex("#FF6A14"),
+	}),
+
 	Font = table.freeze({
+		ride = Enum.Font.Oswald,
 		title = Enum.Font.LuckiestGuy,
 		heavy = Enum.Font.GothamBlack,
 		bold = Enum.Font.GothamBold,
@@ -39,6 +47,19 @@ return table.freeze({
 		done = table.freeze({ face = hex("#38925F"), lip = hex("#205C3A"), text = hex("#FFF8E8") }),
 		locked = table.freeze({ face = hex("#2B3F55"), lip = hex("#1B2938"), text = hex("#91A5B9") }),
 	}),
+	-- Cards and tabs in the shop, and the light behind each tab's pictures
+	Shop = table.freeze({
+		card = table.freeze({ face = hex("#2C4560"), lip = hex("#1A2A3C"), text = hex("#FFF8E8") }),
+		picked = table.freeze({ face = hex("#3D638A"), lip = hex("#203850"), text = hex("#FFF8E8") }),
+		artBottom = hex("#16263A"),
+		tabs = table.freeze({
+			BIKES = hex("#4C8FC4"),
+			TRAILS = hex("#4A5FA8"),
+			RIDERS = hex("#C47A45"),
+			CRASHES = hex("#7A55B8"),
+			PASSES = hex("#3F9C86"),
+		}),
+	}),
 	-- Laid over every face, so that it is a little darker towards the bottom
 	buttonShade = ColorSequence.new(hex("#FFFFFF"), hex("#DCDCDC")),
 
@@ -52,8 +73,9 @@ return table.freeze({
 
 	Checkpoint = table.freeze({
 		pole = hex("#44596C"),
-		inactive = hex("#FFF8E8"),
-		active = hex("#42CD78"),
+		box = hex("#17212D"),
+		off = hex("#2C3B4B"),
+		stop = hex("#E94E45"),
 		glow = hex("#54F2AC"),
 	}),
 
@@ -69,6 +91,10 @@ return table.freeze({
 		frame = hex("#485B70"),
 		engine = hex("#8295A5"),
 		grip = hex("#303740"),
+		spring = hex("#FFD23F"),
+		fork = hex("#E8A92C"),
+		light = hex("#FF4B3A"),
+		lamp = hex("#FFF3C4"),
 	}),
 
 	Rider = table.freeze({

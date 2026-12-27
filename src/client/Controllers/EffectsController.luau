@@ -14,7 +14,6 @@ local DUST_INTERVAL = 0.05
 
 local WEATHER_HEIGHT = 46 -- above the middle of the view
 
-
 local EffectsController = {}
 
 type Source = { part: Part, emitter: ParticleEmitter }
@@ -26,6 +25,8 @@ local sparkle: Source
 local splinter: Source
 local glow: Source
 local fire: Source
+local flame: Source
+local smoke: Source
 local weather: Source
 local sinceDust = 0
 local share = 1 -- of the usual number of particles
@@ -97,13 +98,16 @@ function EffectsController.start(parent: Instance)
 	holder = Instance.new("Folder")
 	holder.Name = "Effects"
 	holder.Parent = parent
-	local smoke = "rbxasset://textures/particles/smoke_main.dds"
+	local cloud = "rbxasset://textures/particles/smoke_main.dds"
 	local star = "rbxasset://textures/particles/sparkles_main.dds"
-	dust = createSource("Dust", WorldTheme[1].dust, 1.8, NumberRange.new(2, 5), NumberRange.new(0.3, 0.55), smoke)
-	puff = createSource("Puff", WorldTheme[1].cloud, 5, NumberRange.new(8, 16), NumberRange.new(0.4, 0.7), smoke)
-	splinter = createSource("Splinter", WorldTheme[1].wood, 1.2, NumberRange.new(2, 5), NumberRange.new(0.25, 0.45), smoke)
+	dust = createSource("Dust", WorldTheme[1].dust, 1.8, NumberRange.new(2, 5), NumberRange.new(0.3, 0.55), cloud)
+	puff = createSource("Puff", WorldTheme[1].cloud, 5, NumberRange.new(8, 16), NumberRange.new(0.4, 0.7), cloud)
+	splinter = createSource("Splinter", WorldTheme[1].wood, 1.2, NumberRange.new(2, 5), NumberRange.new(0.25, 0.45), cloud)
 	glow = createSource("Glow", Theme.Checkpoint.glow, 1.3, NumberRange.new(10, 20), NumberRange.new(0.4, 0.8), star)
-	fire = createSource("Fire", Theme.UI.orange, 6, NumberRange.new(12, 26), NumberRange.new(0.3, 0.6), smoke)
+	fire = createSource("Fire", Theme.UI.orange, 6, NumberRange.new(12, 26), NumberRange.new(0.3, 0.6), cloud)
+	flame = createSource("Flame", Theme.UI.yellow, 4.5, NumberRange.new(6, 18), NumberRange.new(0.2, 0.45), cloud)
+	flame.emitter.LightEmission = 0.6
+	smoke = createSource("Smoke", Theme.UI.outline, 8, NumberRange.new(5, 12), NumberRange.new(0.7, 1.2), cloud)
 	weather = createSource("Weather", WorldTheme[3].dust, 0.55, NumberRange.new(11, 17), NumberRange.new(5, 6), star)
 	weather.part.Size = Vector3.new(170, 0.2, 40)
 	weather.emitter.EmissionDirection = Enum.NormalId.Bottom
@@ -127,14 +131,23 @@ function EffectsController.land(x: number, y: number, speed: number)
 end
 
 function EffectsController.crash(x: number, y: number)
-	emit(puff, x, y, 8)
-	emit(sparkle, x, y, 12)
+	emit(smoke, x, y, 6)
+	emit(fire, x, y, 18)
+	emit(flame, x, y, 12)
+	emit(sparkle, x, y, 16)
+end
+
+-- Into the water, or down a hole
+function EffectsController.splash(x: number, y: number)
+	emit(puff, x, y, 14)
+	emit(sparkle, x, y, 6)
 end
 
 -- Dynamite
 function EffectsController.explode(x: number, y: number)
+	emit(smoke, x, y, 5)
 	emit(fire, x, y, 14)
-	emit(puff, x, y, 8)
+	emit(flame, x, y, 10)
 	emit(sparkle, x, y, 10)
 end
 

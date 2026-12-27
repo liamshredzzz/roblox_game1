@@ -18,6 +18,9 @@ installed. GitHub runs it on every pull request and before every publish.
 - `tests/rules.luau` tries to cheat the server, and checks what runs earn,
   what is unlocked, what bikes cost, and that saves survive failures, a second
   server, a dead server and damaged data.
+- `tests/shop.luau` presses every button in the shop, buys, wears and rides with
+  things, and tries to get them without paying: faked purchases, messages sent straight
+  to the server, repeated receipts, failed saves, refunds and free trials.
 - `tests/client.luau` runs the server and the client together against a stand-in
   for Roblox, and plays the levels with keys and touches.
 
@@ -30,8 +33,12 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The game opens and the bike appears
 - [ ] Two thumbs work at once, and letting go stops
 - [ ] Buttons are clear of the notch, the home bar and the Roblox buttons
+- [ ] The shocks can be seen working: on landings, and when leaning on the spot
 - [ ] The bike feels good: speed, braking, spin in the air, landings
 - [ ] Crashes feel fair, and riding again is quick
+- [ ] The explosion looks like one, and the wheels fly off
+- [ ] With the bike on the left, obstacles are seen in time and never too small
+- [ ] Tipping slabs, hanging bridges, boats and caves feel good to ride
 - [ ] Dust, crash puffs and floating words look right
 - [ ] The menu, world map, level picker, pause panel and results fit the screen
 - [ ] Star times feel fair: three stars takes a good run, not a perfect one
@@ -42,6 +49,7 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The garage: the bike is lit well and nothing covers it
 - [ ] Settings: the sliders follow a thumb
 - [ ] Falling planks and coins look right
+- [ ] The horizon, the big sun and the beach behind the track stay put and do not flicker
 - [ ] Each world looks right: canyon, snow, factory and volcano, with snow and ash
 - [ ] Warnings are seen in time: presses, falling icicles and rocks, dynamite
 - [ ] Moving platforms, trains and lifts feel fair to land on
@@ -50,4 +58,12 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The server accepts real runs, on a slow connection too
 - [ ] The ride is smooth, with no stutter
 - [ ] The Roblox menu pauses the ride
+- [ ] The shop fits the screen, its pictures are drawn, and it scrolls under a thumb
+- [ ] Each item in the shop: the price shows, a test purchase in Studio unlocks it, and it
+      can be put on and taken off
+- [ ] Things bought and worn are still there after leaving and rejoining
+- [ ] Skip Level opens the next level, and can be bought again
+- [ ] Trails and crash effects look good and stay smooth on an older tablet
+- [ ] The VIP tag shows in the chat
+- [ ] The shop works with a gamepad on a console
 - [ ] Two players in one server do not see or affect each other

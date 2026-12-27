@@ -8,7 +8,7 @@ local STEEPEST_JOIN = math.rad(35) -- a sharper kink than this stops the bike de
 local WIDEST_GAP = 260
 
 local RIDEABLE: { [TrackBuilder.Look]: boolean } =
-	{ plank = true, platform = true, cart = true, lift = true, carriage = true, gear = true, piston = true }
+	{ plank = true, platform = true, cart = true, lift = true, carriage = true, gear = true, piston = true, seesaw = true, boat = true }
 
 local LevelValidator = {}
 

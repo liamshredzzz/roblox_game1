@@ -6,13 +6,13 @@
 |---|---|
 | `src/shared/Physics` | The bike simulation and collision. No Roblox instances, so it can be tested anywhere |
 | `src/shared/Levels` | Every level, the pen that draws tracks, and a check for mistakes |
-| `src/shared/Rules` | Star ratings, what is unlocked, settings |
+| `src/shared/Rules` | Star ratings, what is unlocked, settings, what a purchase gives (`Shop`) |
 | `src/shared/Net.luau` | Everything the server and devices say to each other |
-| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`), sounds (`SoundConfig`), bikes (`BikeConfig`) |
+| `src/shared/Config` | Colours (`Theme`), ride feel (`PhysicsConfig`), camera and controls (`GameConfig`), what things are worth (`EconomyConfig`), sounds (`SoundConfig`), bikes (`BikeConfig`), the shop (`ShopConfig`, `SkinConfig`) and its Roblox IDs (`MonetizationConfig`) |
 | `src/client/Controllers` | Riding, camera, input, effects, sound, talking to the server |
-| `src/client/Builders` | Bike, level, obstacles and scenery, built from parts |
-| `src/client/UI` | Main menu, world map, garage, settings, HUD, results, touch buttons |
-| `src/server` | Judges runs, pays out coins and stars, sells bikes, saves progress |
+| `src/client/Builders` | Bike, level, obstacles, scenery, trails and crash effects, built from parts |
+| `src/client/UI` | Main menu, world map, garage, shop, settings, HUD, results, touch buttons |
+| `src/server` | Judges runs, pays out coins and stars, sells bikes, checks purchases with Roblox, saves progress |
 | `tests` | Checks that run without Roblox |
 
 ## Decisions
@@ -38,7 +38,23 @@ those limits. That is good enough for personal bests. Public leaderboards
 **Bikes differ only in looks.** `BikeConfig` gives each one its paint, a painted
 graphic and the rider's matching gear. `BikeParts` and `RiderParts` hold the
 shapes, and `BikeBuilder` moves them. Every part moves every frame, so a test
-keeps a bike under 350 parts.
+keeps a bike under 490 parts. The shapes are drawn at size 1, and `BikeBuilder`
+makes them `PhysicsConfig.size` times as big, which is also how big the bike is to
+the physics. The shape is that of a real motocross bike seen from the side: small
+open wheels far apart, a slim body high above them, and a small rider with a big
+helmet sitting toward the back.
+
+**Time runs at `PhysicsConfig.pace` in the simulation.** At 0.8, jumps hang and there
+is time to flip, yet every jump goes exactly as far, so the levels fit whatever the
+pace. `state.time` and the numbers in `PhysicsConfig` are in simulation seconds; the
+ride clock, star times and `tests/rider.luau` count real ones.
+
+**GO lifts the nose in the air** (`throttleLift`). A rider has to lean against it on
+any long jump, which is what makes holding GO alone end in a crash.
+
+**The shocks are the real suspension.** The simulation already squeezes a spring at
+each wheel; `BikeBuilder` draws the coils at whatever length that leaves. The springs
+are soft at first, so that they can be seen moving, and stiffen toward the end.
 
 **Obstacles are a function of time.** Where a moving obstacle is depends only on
 how long it is since the bike last set off, so it is in the same place on every
@@ -67,14 +83,41 @@ third of the ride, crashes anyone who only holds GO, and can be flipped all the
 way through. A landed flip gives a burst of speed, so flipping is the fast way. The
 tests check all of this.
 
+**Flips win time.** Each landed flip takes 0.5 seconds off the clock
+(`Rules/FlipBonus`), and a double takes a whole second. The device shows it at once;
+the server works it out again from the stunts it accepts.
+
+**The bike rides on the left of the screen**, about a fifth of the way in, so that
+most of the view is what is coming. `GameConfig.Camera` sets it as a share of the
+view, so it is the same on a phone and a tablet.
+
 **Every bike rides the same.** `BikeConfig` holds only colours and how to get each
-one. Galaxy, Neon Circuit and Royal Flame stay locked until the shop is built.
+one: with coins, by finishing a world, or from the shop.
+
+**The server asks Roblox what a player owns** (`ShopService`). A device can only ask to
+put something on, take it off, choose colours or use a skip, and each is checked
+against what the server knows. Passes are never written to the save, so a refund takes
+them away again and a damaged save cannot grant one. What is worn is saved, and simply
+does not show while it is not owned.
+
+**A receipt counts once.** Skip Level is paid out in `ProcessReceipt`. The purchase is
+remembered in the save together with the skip, and Roblox is told that it is done only
+once that save is written. Until then Roblox sends it again.
+
+**Skips give nothing but the next level**: no stars, coins, best time or finished world.
+Nothing in the shop is offered after a crash, and nothing in it is random.
+
+**One list says what is in the shop** (`ShopConfig`). An entry's `slot` is what it is worn
+as, and `sold` names the pass it comes with. `scripts/shop_items.json` holds what is
+created at Roblox. A test keeps the two and `MonetizationConfig` in step.
 
 **Every button comes from `UIComponents.button`.** The button itself is an
 invisible touch area; what shows is its `Face`, sitting on a darker `Lip` that it
 sinks onto. Draw on `UI.face(button)`, change words with `UI.setText` and colours
 with `UI.paint` and a style from `Theme.Button`. Icons are drawn from frames, as
-there are no image assets.
+there are no image assets. The display while riding is the exception: it is chalk
+writing on black brush strokes (`UI.brush`, `Theme.Ride`), and the thumb buttons are
+painted arrows on dark discs, drawn in `TouchControls`.
 
 **Builders live with the client**, not in ServerStorage,
 because the server never builds a level.
@@ -123,6 +166,17 @@ The levels from 6 on are drawn with larger strokes. See `World2` for examples.
 	:over()                       -- the finish
 ```
 
+Set pieces, for any level:
+
+```lua
+	:hanging(96, 8, 2, 4)         -- a sagging bridge 96 long, ending 2 higher, with 4
+	                              -- crates of dynamite under it; leave 80 after it
+	:seesaw(44, 14, 6)            -- a slab at 14 degrees that tips over when ridden on
+	:boat(34, 4, 56, 12, 4)       -- put after a kicker: a rocking deck to land on
+	:cave(38) ... :daylight()     -- rock closes over everything in between
+	:sawLoop(16)                  -- a loop with a blade in the middle; 15 or bigger
+```
+
 Things in the way: `pad`, `wreckingBall`, `crusher`, `saw`, `falling`, `tnt`,
 `snowballs`, `geyser`, `gear` and `train`. A `leap`, `skip` or `shoot` takes a
 function that puts some of them in its gap. Each is described in
@@ -132,7 +186,10 @@ Everything that moves runs on a clock that starts again at every checkpoint, so 
 section is the same on every try. After changing a level with moving things, run its
 tests: a small change can make a good rider arrive at just the wrong moment.
 `WorldTheme` holds the colours of each world, and `EnvironmentBuilder` and
-`DecorationBuilder` its scenery.
+`DecorationBuilder` its scenery. In the first two worlds the horizon is a strip of
+flat shapes that repeats and moves up and down with the camera (`buildStrip`), so it
+is always in view and costs the same on a long level. A level of the first world with
+a cave in it is carved stone instead of sand.
 
 Then list it in `src/shared/Levels/LevelRegistry.luau` with its star times. The
 tests ride every listed level: a good rider must earn three stars and nearly every
@@ -140,8 +197,8 @@ coin, and a clumsy one must be able to finish. `lune run tests/levels.luau 21 23
 tests only those levels. `lune run tests/ride.luau 3` prints how
 level 3 rides, which helps when choosing star times.
 
-A full-speed bike covers about 80 studs a second, so 30 seconds of riding is
-roughly 1,800 to 2,400 studs.
+A full-speed bike covers about 70 studs a second, and less over jumps, so 30
+seconds of riding is roughly 1,400 to 1,700 studs.
 
 ## Phases
 
@@ -152,10 +209,10 @@ roughly 1,800 to 2,400 studs.
 | 3. Visual polish: menus, results, sound | Built |
 | 4. Progression: saving, garage, settings | Built. Waiting for a test on a real device |
 | 5. The other 45 levels and four worlds | Built. Waiting for a test on a real device |
-| 6. Shop | Not started. Needs product IDs |
+| 6. Shop | Built. Needs its items created and their IDs (docs/SHOP_SETUP.md), then a test on a real device |
 | 7. Leaderboards | Not started |
 | 8. Final checks | Not started |
 
 Still to supply: every
-gamepass and product ID. The leaderboards and shop buttons say that they open
-later.
+pass and product ID. Until then the shop says that each item is coming soon. The
+leaderboards button says that they open later.

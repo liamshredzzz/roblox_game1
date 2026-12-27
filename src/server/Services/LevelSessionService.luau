@@ -10,39 +10,19 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local GarageService = require(script.Parent.GarageService)
 local ProfileService = require(script.Parent.ProfileService)
 local Progress = require(ReplicatedStorage.Shared.Rules.Progress)
+local RateLimit = require(script.Parent.RateLimit)
 local RewardService = require(script.Parent.RewardService)
 local RunJudge = require(script.Parent.RunJudge)
 local Settings = require(ReplicatedStorage.Shared.Rules.Settings)
+local Shop = require(ReplicatedStorage.Shared.Rules.Shop)
+local ShopService = require(script.Parent.ShopService)
 
 local MESSAGES_PER_SECOND = 8
 local MESSAGE_BURST = 24
 
-type Session = { run: RunJudge.Run?, allowance: number, lastMessage: number }
-
 local LevelSessionService = {}
 
-local sessions: { [Player]: Session } = {}
-
-local function sessionOf(player: Player, now: number): Session
-	local known = sessions[player]
-	if known then
-		return known
-	end
-	local session: Session = { run = nil, allowance = MESSAGE_BURST, lastMessage = now }
-	sessions[player] = session
-	return session
-end
-
--- Each player may send a short burst, then only so many a second.
-local function allow(session: Session, now: number): boolean
-	session.allowance = math.min(MESSAGE_BURST, session.allowance + (now - session.lastMessage) * MESSAGES_PER_SECOND)
-	session.lastMessage = now
-	if session.allowance < 1 then
-		return false
-	end
-	session.allowance -= 1
-	return true
-end
+local runs: { [Player]: RunJudge.Run } = {}
 
 function LevelSessionService.start()
 	local folder = Instance.new("Folder")
@@ -54,6 +34,14 @@ function LevelSessionService.start()
 		return event
 	end
 	local runEvent, profileEvent, resultEvent = remote(Net.run), remote(Net.profile), remote(Net.result)
+	local allow = RateLimit(MESSAGES_PER_SECOND, MESSAGE_BURST)
+
+	local function send(player: Player, profile: Net.Profile)
+		-- Every device can see this, for the tag in the chat.
+		player:SetAttribute("VIP", Shop.look(profile).tag)
+		profileEvent:FireClient(player, profile)
+	end
+	ShopService.start(folder, send)
 
 	local function finish(player: Player, profile: Net.Profile, run: RunJudge.Run, claim: unknown, now: number)
 		local verdict = RunJudge.finish(run, claim, now)
@@ -68,7 +56,7 @@ function LevelSessionService.start()
 			stars = 0,
 			best = profile.levels[run.level.number].best,
 			newBest = false,
-			reward = { finish = 0, stars = 0, pickups = 0, stunts = 0, world = 0, total = 0 },
+			reward = { finish = 0, stars = 0, pickups = 0, stunts = 0, world = 0, double = 0, total = 0 },
 			profile = profile,
 		}
 		resultEvent:FireClient(player, refused)
@@ -76,8 +64,7 @@ function LevelSessionService.start()
 
 	runEvent.OnServerEvent:Connect(function(player: Player, kind: unknown, value: unknown)
 		local now = os.clock()
-		local session = sessionOf(player, now)
-		if not allow(session, now) then
+		if not allow(player) then
 			return
 		end
 
@@ -86,25 +73,25 @@ function LevelSessionService.start()
 			return -- sent as soon as it has loaded
 		end
 		if kind == "hello" then
-			profileEvent:FireClient(player, profile)
+			send(player, profile)
 			return
 		elseif kind == "start" then
 			local level = if type(value) == "number" then LevelRegistry[value] else nil
 			local open = level ~= nil and Progress.isOpen(profile, level.number)
-			session.run = if level and open then RunJudge.new(level) else nil
+			runs[player] = if level and open then RunJudge.new(level) else nil :: any
 			return
 		elseif kind == "buy" or kind == "equip" then
 			local change = if kind == "buy" then GarageService.buy else GarageService.equip
 			change(profile, value)
 			-- Sent even if nothing changed, so that the device stops waiting.
-			profileEvent:FireClient(player, profile)
+			send(player, profile)
 			return
 		elseif kind == "settings" then
 			profile.settings = Settings.clean(value)
 			return
 		end
 
-		local run = session.run
+		local run = runs[player]
 		if not run then
 			return
 		end
@@ -122,12 +109,13 @@ function LevelSessionService.start()
 	end)
 
 	Players.PlayerRemoving:Connect(function(player: Player)
-		sessions[player] = nil
+		runs[player] = nil
 	end)
 
 	ProfileService.start(function(player: Player, profile: Net.Profile)
-		profileEvent:FireClient(player, profile)
-	end)
+		send(player, profile)
+		ShopService.loaded(player, profile)
+	end, send)
 
 	-- Last, so that a device that finds the folder finds everything in it.
 	folder.Parent = ReplicatedStorage

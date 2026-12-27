@@ -13,9 +13,20 @@ local function newSignal()
 		table.insert(self.handlers, handler)
 		return { Disconnect = function() end }
 	end
+	-- One listener that waits does not hold up the others.
 	function signal:Fire(...)
+		local values = table.pack(...)
 		for _, handler in self.handlers do
-			handler(...)
+			local problem = nil
+			task.spawn(function()
+				local ok, message = pcall(handler, table.unpack(values, 1, values.n))
+				if not ok then
+					problem = message
+				end
+			end)
+			if problem then
+				error(problem, 0)
+			end
 		end
 	end
 	return signal
@@ -38,9 +49,10 @@ fake.signalOf = signalOf
 for class, names in {
 	UserInputService = { "InputBegan", "InputChanged", "InputEnded", "WindowFocusReleased" },
 	GuiService = { "MenuOpened" },
+	MarketplaceService = { "PromptGamePassPurchaseFinished", "PromptProductPurchaseFinished" },
 	Players = { "PlayerAdded", "PlayerRemoving" },
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" },
-	GuiObject = { "InputBegan", "MouseEnter", "MouseLeave" },
+	GuiObject = { "InputBegan", "MouseEnter", "MouseLeave", "SelectionGained", "SelectionLost" },
 	GuiButton = { "Activated", "MouseButton1Down", "MouseButton1Up" },
 } do
 	for _, name in names do
@@ -58,6 +70,7 @@ local game = harness.game
 local camera = roblox.Instance.new("Camera")
 camera.Parent = game:GetService("Workspace")
 local player = roblox.Instance.new("Player")
+player.DisplayName = "Tester"
 player.Parent = game:GetService("Players")
 local playerGui = roblox.Instance.new("PlayerGui")
 playerGui.Parent = player
@@ -96,6 +109,42 @@ method("Workspace", "BulkMoveTo", function(_, parts, cframes)
 	for index, part in parts do
 		part.CFrame = cframes[index]
 	end
+end)
+-- Roblox's side of the shop. `owned` holds the pass IDs that the player has, and
+-- `prices` what each ID costs; an ID that is not there makes the request fail.
+fake.owned, fake.trials, fake.prices, fake.prompts = {}, {}, {}, {}
+fake.shopProblem = false
+method("MarketplaceService", "GetPassOwnershipAsync", function(_, _, id)
+	assert(type(id) == "number" and id > 0, "asked about a pass with no ID")
+	if fake.shopProblem then
+		error("Roblox is having a bad day")
+	end
+	return { Owned = fake.owned[id] == true, Active = fake.owned[id] == true or fake.trials[id] == true }
+end)
+method("MarketplaceService", "GetProductInfoAsync", function(_, id)
+	return fake.prices[id] or error("no such product")
+end)
+for _, name in { "PromptGamePassPurchase", "PromptProductPurchase" } do
+	method("MarketplaceService", name, function(_, who, id)
+		assert(who == fake.player)
+		table.insert(fake.prompts, id)
+	end)
+end
+roblox.implementProperty("MarketplaceService", "ProcessReceipt", function()
+	return fake.receive
+end, function(_, run)
+	fake.receive = run
+end)
+roblox.implementProperty("TextChatService", "OnIncomingMessage", function()
+	return fake.chat
+end, function(_, run)
+	fake.chat = run
+end)
+method("Players", "GetPlayerByUserId", function(_, id)
+	return if id == player.UserId then player else nil
+end)
+method("UserInputService", "GetLastInputType", function()
+	return fake.lastInput or roblox.Enum.UserInputType.Touch
 end)
 -- Messages arrive at once, as copies, the way Roblox passes tables.
 local function copy(value)

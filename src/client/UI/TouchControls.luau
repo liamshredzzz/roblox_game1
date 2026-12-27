@@ -1,5 +1,6 @@
 --!strict
--- Four big round thumb buttons: lean on the left, brake and go on the right.
+-- Four big round thumb buttons, each an arrow: lean on the left, brake and go on
+-- the right.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -11,13 +12,15 @@ local Theme = require(ReplicatedStorage.Shared.Config.Theme)
 local UI = require(script.Parent.UIComponents)
 
 type Action = InputController.Action
-type Pad = { action: Action, button: TextButton, face: Frame, ring: UIStroke, held: boolean, style: UI.ButtonStyle }
+type Pad = { action: Action, button: TextButton, face: Frame, disc: Frame, held: boolean }
 
 local config = GameConfig.Touch
 -- Shares of a button's size
-local DISC = 0.88
-local RAISED = 0.46 -- the middle of the face
-local SINK = 0.06 -- how far it goes down when held
+local ARROW = 0.7
+local PRESSED = 0.62
+-- How see-through the dark disc is
+local CLEAR = 0.45
+local CLEAR_PRESSED = 0.15
 
 local TouchControls = {}
 
@@ -25,70 +28,76 @@ local gui: ScreenGui
 local pads: { Pad } = {}
 local size = 1
 
--- What each button shows. Drawn twice: a dark copy just below, then the white.
-local function drawLean(icon: GuiObject, direction: number, color: Color3)
-	UI.turnArrow(icon, 0.5, 0.58, 0.32, 0.15, -direction * 100, direction * 75, color)
+-- Orange arrows with a black outline, and a white one around that. Each is drawn
+-- three times, from the back: grow is how much bigger this layer is.
+type Draw = (icon: GuiObject, grow: number, color: Color3) -> ()
+
+-- A thick arrow bent over the top, with a flat foot
+local function drawLean(direction: number): Draw
+	return function(icon, grow, color)
+		for step = 0, 6 do
+			local angle = -direction * (72 - step * 19)
+			local around = math.rad(angle)
+			UI.box(icon, 0.5 + 0.36 * math.sin(around), 0.74 - 0.36 * math.cos(around), 0.17 + grow, 0.25 + grow, angle, color)
+		end
+		UI.triangle(icon, 0.5 + direction * 0.34, 0.69, 0.5 + grow * 1.3, direction * 158, color)
+	end
 end
 
-local function drawGo(icon: GuiObject, color: Color3)
-	UI.triangle(icon, 0.54, 0.5, 0.95, 90, color)
+-- 1 points the way the bike goes, -1 back
+local function drawArrow(direction: number): Draw
+	return function(icon, grow, color)
+		UI.box(icon, 0.5 - 0.24 * direction, 0.5, 0.44 + grow, 0.4 + grow, 2 * direction, color)
+		UI.box(icon, 0.5 - 0.4 * direction, 0.5, 0.13 + grow, 0.5 + grow, -3 * direction, color)
+		UI.triangle(icon, 0.5 + 0.2 * direction, 0.5, 0.8 + grow * 1.3, 90 * direction, color)
+	end
 end
 
-local function drawStop(icon: GuiObject, color: Color3)
-	UI.round(UI.bar(icon, 0.5, 0.5, 0.62, 0.62, 0, color), UDim.new(0.2, 0))
+-- Black scratches, where paint has come off
+local function scratch(icon: GuiObject, marks: { { number } })
+	for _, mark in marks do
+		UI.box(icon, mark[1], mark[2], mark[3], 0.022, mark[4], Theme.Ride.ink)
+	end
 end
 
-local function createPad(action: Action, name: string, style: UI.ButtonStyle, draw: (icon: GuiObject, color: Color3) -> ()): Pad
+local LEAN_MARKS = { { 0.3, 0.42, 0.13, -40 }, { 0.44, 0.33, 0.11, -14 }, { 0.62, 0.42, 0.12, 24 }, { 0.72, 0.56, 0.1, 50 } }
+local ARROW_MARKS = { { 0.3, 0.42, 0.12, 6 }, { 0.42, 0.6, 0.14, -8 }, { 0.58, 0.46, 0.13, -48 }, { 0.62, 0.58, 0.1, 35 } }
+
+local function createPad(action: Action, name: string, draw: Draw, marks: { { number } }): Pad
 	local button = Instance.new("TextButton")
 	button.Name = name
 	button.AutoButtonColor = false
 	button.BackgroundTransparency = 1
 	button.Text = ""
 
-	-- Tall enough to go around the face both up and pressed in
-	local lip = UI.bar(button, 0.5, RAISED + SINK / 2, DISC, DISC + SINK, 0, style.lip)
-	lip.Name = "Lip"
-	local ring = UI.outline(lip, Theme.UI.outline, 4)
-	local face = UI.dot(button, 0.5, RAISED, DISC, style.face)
+	local disc = UI.dot(button, 0.5, 0.5, 1, Theme.Ride.ink)
+	disc.Name = "Disc"
+	disc.BackgroundTransparency = CLEAR
+	local face = Instance.new("Frame")
 	face.Name = "Face"
+	face.AnchorPoint = Vector2.new(0.5, 0.5)
+	face.BackgroundTransparency = 1
+	face.Position = UDim2.fromScale(0.5, 0.5)
+	face.Size = UDim2.fromScale(ARROW, ARROW)
 	face.ZIndex = 2
-	local shade = Instance.new("UIGradient")
-	shade.Color = Theme.buttonShade
-	shade.Rotation = 90
-	shade.Parent = face
-	-- Light on the top of the dome
-	local shine = UI.bar(face, 0.5, 0.11, 0.46, 0.1, 0, Theme.UI.white)
-	shine.BackgroundTransparency = 0.6
+	face.Parent = button
 
-	for _, layer in { { drop = 0.04, color = style.lip }, { drop = 0, color = Theme.UI.white } } do
+	for index, layer in { { grow = 0.16, color = Theme.Ride.chalk }, { grow = 0.1, color = Theme.Ride.ink }, { grow = 0, color = Theme.Ride.paint } } do
 		local icon = Instance.new("Frame")
-		icon.Name = "Icon"
-		icon.AnchorPoint = Vector2.new(0.5, 0.5)
+		icon.Name = `Layer{index}`
 		icon.BackgroundTransparency = 1
-		icon.Position = UDim2.fromScale(0.5, 0.49 + layer.drop)
-		icon.Size = UDim2.fromScale(0.62, 0.62)
-		icon.ZIndex = if layer.drop > 0 then 2 else 3
-		draw(icon, layer.color)
+		icon.Size = UDim2.fromScale(1, 1)
+		icon.ZIndex = index
+		draw(icon, layer.grow, layer.color)
+		if index == 3 then
+			scratch(icon, marks)
+		end
 		icon.Parent = face
 	end
 
-	-- The name, on a tag across the bottom
-	local tag = UI.panel(button, UDim2.fromScale(0.3 + 0.07 * #name, 0.19), Theme.UI.outline)
-	tag.Name = "Tag"
-	tag.AnchorPoint = Vector2.new(0.5, 1)
-	tag.Position = UDim2.fromScale(0.5, 1)
-	tag.ZIndex = 3
-	UI.round(tag, UDim.new(0.5, 0))
-	local label = UI.label(tag, name, 14, UDim2.fromScale(0.86, 0.8), UDim2.fromScale(0.07, 0.1))
-	label.Font = Theme.Font.button
-	label.TextScaled = true
-	local limit = Instance.new("UITextSizeConstraint")
-	limit.MaxTextSize = 19
-	limit.Parent = label
-
 	button.Parent = gui
 	InputController.addTouchButton(action, button)
-	return { action = action, button = button, face = face, ring = ring, held = false, style = style }
+	return { action = action, button = button, face = face, disc = disc, held = false }
 end
 
 local function layOut()
@@ -116,9 +125,9 @@ function TouchControls.update()
 		local held = InputController.isHeld(pad.action)
 		if held ~= pad.held then
 			pad.held = held
-			pad.face.Position = UDim2.fromScale(0.5, if held then RAISED + SINK * 0.8 else RAISED)
-			pad.face.BackgroundColor3 = if held then pad.style.face:Lerp(Theme.UI.white, 0.2) else pad.style.face
-			pad.ring.Color = if held then Theme.UI.white else Theme.UI.outline
+			local size = if held then PRESSED else ARROW
+			pad.face.Size = UDim2.fromScale(size, size)
+			pad.disc.BackgroundTransparency = if held then CLEAR_PRESSED else CLEAR
 		end
 	end
 end
@@ -136,14 +145,10 @@ end
 function TouchControls.start(parent: Instance)
 	gui = UI.screen("TouchControls", 1, Enum.ScreenInsets.DeviceSafeInsets, parent)
 	pads = {
-		createPad("leanBack", "LEAN BACK", Theme.Button.blue, function(icon, color)
-			drawLean(icon, -1, color)
-		end),
-		createPad("leanForward", "LEAN FWD", Theme.Button.blue, function(icon, color)
-			drawLean(icon, 1, color)
-		end),
-		createPad("brake", "BRAKE", Theme.Button.red, drawStop),
-		createPad("throttle", "GO", Theme.Button.green, drawGo),
+		createPad("leanBack", "LEAN BACK", drawLean(-1), LEAN_MARKS),
+		createPad("leanForward", "LEAN FWD", drawLean(1), LEAN_MARKS),
+		createPad("brake", "BRAKE", drawArrow(-1), ARROW_MARKS),
+		createPad("throttle", "GO", drawArrow(1), ARROW_MARKS),
 	}
 
 	layOut()

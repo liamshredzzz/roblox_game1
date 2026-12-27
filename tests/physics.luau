@@ -80,7 +80,7 @@ test("reaches top speed and keeps to it", function()
 		assert(s.rear.grounded and s.front.grounded, "a wheel left flat ground")
 	end)
 	near(at60, 1.35, 0.25, "time to 60")
-	near(state.vx, 82, 4, "top speed")
+	near(state.vx, 88, 3, "top speed")
 end)
 
 test("brakes harder than it accelerates, without going over the bars", function()
@@ -483,13 +483,19 @@ end)
 local function rideFrom(point, options)
 	local geometry = TrackBuilder.createGeometry(testTrack)
 	local state = Sim.spawn(geometry, point.x, point.y)
+	local done = false
 	run(state, geometry, 45, function(s)
-		return if s.x > testTrack.finish.x then BRAKE else bot.input(testTrack, s, options)
+		-- To a stop past the line, however far the bike rolls back
+		done = done or s.x > testTrack.finish.x
+		if done then
+			return { throttle = false, brake = s.vx > 2, lean = 0 }
+		end
+		return bot.input(testTrack, s, options)
 	end, function(s)
-		assert(s.y > TrackBuilder.fallHeight(testTrack, s.x) or s.x > testTrack.finish.x, `fell at x = {s.x}`)
-		assert(not s.crashed or s.x > testTrack.finish.x, `crashed ({crashOf(s)}) at x = {s.x}`)
+		assert(s.y > TrackBuilder.fallHeight(testTrack, s.x) or done, `fell at x = {s.x}`)
+		assert(not s.crashed or done, `crashed ({crashOf(s)}) at x = {s.x}`)
 	end)
-	assert(state.x > testTrack.finish.x - 5, `only reached x = {state.x}`)
+	assert(done, `only reached x = {state.x}`)
 end
 
 test("can be finished without crashing", function()
