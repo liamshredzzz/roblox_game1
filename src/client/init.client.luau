@@ -382,6 +382,7 @@ RunService:BindToRenderStep("FlipRush", Enum.RenderPriority.Camera.Value + 1, fu
 	RideController.update(dt)
 	if not ride.demo then
 		GameplayHUD.update(ride.time, ride.progress, ride.started, ride.coins, RideController.isWaiting())
+		GameplayHUD.setWheelie(ride.wheelie.seconds, ride.wheelie.coins, ride.wheelie.paid)
 		TouchControls.update()
 	end
 end)

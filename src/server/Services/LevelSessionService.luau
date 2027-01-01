@@ -56,7 +56,7 @@ function LevelSessionService.start()
 			stars = 0,
 			best = profile.levels[run.level.number].best,
 			newBest = false,
-			reward = { finish = 0, stars = 0, pickups = 0, stunts = 0, world = 0, double = 0, total = 0 },
+			reward = { finish = 0, stars = 0, pickups = 0, stunts = 0, wheelies = 0, world = 0, double = 0, total = 0 },
 			profile = profile,
 		}
 		resultEvent:FireClient(player, refused)

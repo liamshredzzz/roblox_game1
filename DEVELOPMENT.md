@@ -87,6 +87,12 @@ tests check all of this.
 (`Rules/FlipBonus`), and a double takes a whole second. The device shows it at once;
 the server works it out again from the stunts it accepts.
 
+**Wheelies pay by the second.** A timer under the clock counts up while the front
+wheel is in the air and the back one is on the ground. When it comes down, each whole
+second is worth `EconomyConfig.wheeliePerSecond` coins. A crash loses them. Like
+all coins they are banked at the finish, and the server never pays for more seconds
+than the ride lasted.
+
 **The bike rides on the left of the screen**, about a fifth of the way in, so that
 most of the view is what is coming. `GameConfig.Camera` sets it as a share of the
 view, so it is the same on a phone and a tablet.

@@ -82,6 +82,7 @@ local function describe(reward: Net.Reward): string
 			{ name = "New stars", amount = reward.stars },
 			{ name = "Coins", amount = reward.pickups },
 			{ name = "Stunts", amount = reward.stunts },
+			{ name = "Wheelies", amount = reward.wheelies },
 			{ name = "World complete", amount = reward.world },
 			{ name = "2x Coins", amount = reward.double },
 		}
@@ -174,6 +175,9 @@ function ResultsScreen.start(parent: Instance, actions: Actions)
 	earned = line(24, 188, Theme.UI.yellow)
 	earned.Font = Theme.Font.heavy
 	breakdown = line(14, 220, Theme.UI.cream)
+	breakdown.Size = UDim2.new(1, -24, 0, 38) -- a good run fills two lines
+	breakdown.TextWrapped = true
+	breakdown.TextYAlignment = Enum.TextYAlignment.Top
 
 	nextButton = UI.button(card, "NEXT LEVEL", 23, UDim2.fromOffset(200, 60), Theme.Button.orange)
 	nextButton.Position = UDim2.fromOffset(260, 268)

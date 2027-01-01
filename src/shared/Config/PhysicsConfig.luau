@@ -86,6 +86,7 @@ return table.freeze({
 	flipBoost = 15, -- speed gained for each full turn landed
 	boostedSpeed = 102, -- a boost never takes the bike past this
 	bigAirSeconds = 1.4,
-	wheelieSeconds = 1.2,
+	wheelieSeconds = 0.3, -- anything shorter is only a bump
 	wheelieSpeed = 12,
+	wheelieHopSeconds = 0.2, -- the back wheel can leave the ground this long and carry on
 })

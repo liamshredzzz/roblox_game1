@@ -15,6 +15,7 @@ local FlipBonus = require(ReplicatedStorage.Shared.Rules.FlipBonus)
 local LevelRegistry = require(ReplicatedStorage.Shared.Levels.LevelRegistry)
 local Net = require(ReplicatedStorage.Shared.Net)
 local PhysicsConfig = require(ReplicatedStorage.Shared.Config.PhysicsConfig)
+local WheelieCoins = require(ReplicatedStorage.Shared.Rules.WheelieCoins)
 
 -- Faster than any bike goes, including down the steepest hill
 local FASTEST = PhysicsConfig.maxSpeed * 1.25
@@ -36,6 +37,7 @@ export type Verdict = {
 	time: number, -- with the time won by flips taken off
 	pickups: number,
 	stunts: Net.StuntCounts,
+	wheelieCoins: number,
 }
 
 local RunJudge = {}
@@ -107,7 +109,7 @@ local function countPickups(run: Run, claimed: unknown): number
 	return count
 end
 
-local STUNTS = { "frontFlip", "backFlip", "doubleFlip", "wheelie", "bigAir" }
+local STUNTS = { "frontFlip", "backFlip", "doubleFlip", "bigAir" }
 
 local function countStunts(claimed: unknown, time: number): Net.StuntCounts
 	local counts: { [string]: number } = {}
@@ -145,11 +147,13 @@ function RunJudge.finish(run: Run, claim: unknown, now: number): Verdict?
 	end
 	time = math.max(time, (finish.x - track.start.x) / FASTEST)
 
+	local wheelieCoins: unknown = (claim :: any).wheelieCoins
 	local stunts = countStunts((claim :: any).stunts, time)
 	return {
 		time = time - FlipBonus.forRide(stunts, time),
 		pickups = countPickups(run, (claim :: any).coins),
 		stunts = stunts,
+		wheelieCoins = if isCount(wheelieCoins) then math.min(wheelieCoins :: number, WheelieCoins(time)) else 0,
 	}
 end
 

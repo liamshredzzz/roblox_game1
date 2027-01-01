@@ -28,6 +28,7 @@ local SoundController = require(script.Parent.SoundController)
 local Theme = require(Shared.Config.Theme)
 local TrackBuilder = require(Shared.Levels.TrackBuilder)
 local TrailEffect = require(script.Parent.Parent.Builders.TrailEffect)
+local WheelieCoins = require(Shared.Rules.WheelieCoins)
 
 local NO_INPUT: MotorcycleSimulation.Input = { throttle = false, brake = false, lean = 0 }
 local COAST: MotorcycleSimulation.Input = { throttle = false, brake = true, lean = 0 }
@@ -46,10 +47,19 @@ local TRAIL_SPEED = 9
 -- the pegs to land.
 local STUNT_AIR_SECONDS = 0.22
 local STUNT_HEIGHT = 7
+-- What a wheelie earned stays on screen for this long.
+local PAID_SECONDS = 1.4
 local OUT_OF_SIGHT = 9000 -- behind the camera
 
 -- The rider or a wheel, tumbling by itself after a crash
 type Loose = { x: number, y: number, angle: number, vx: number, vy: number, spin: number, radius: number }
+
+-- The wheelie going on now, or for a moment the one that has just been paid for
+export type Wheelie = {
+	seconds: number, -- 0 when there is nothing to show
+	coins: number,
+	paid: boolean,
+}
 
 export type Ride = {
 	time: number, -- with the time won by flips taken off
@@ -58,7 +68,8 @@ export type Ride = {
 	paused: boolean,
 	demo: boolean, -- riding by itself behind the menus
 	progress: number,
-	coins: number, -- collected so far
+	coins: number, -- collected so far, and earned by wheelies
+	wheelie: Wheelie,
 }
 
 -- What the rest of the game wants to hear about
@@ -70,7 +81,16 @@ export type Listeners = {
 
 local RideController = {}
 
-local ride: Ride = { time = 0, started = false, finished = false, paused = false, demo = false, progress = 0, coins = 0 }
+local ride: Ride = {
+	time = 0,
+	started = false,
+	finished = false,
+	paused = false,
+	demo = false,
+	progress = 0,
+	coins = 0,
+	wheelie = { seconds = 0, coins = 0, paid = false },
+}
 RideController.ride = ride
 
 local listeners: Listeners
@@ -102,6 +122,8 @@ local lean = 0
 local collected: { number } = {}
 local isCollected: { [number]: boolean } = {}
 local stunts: Net.StuntCounts
+local wheelieCoins = 0 -- earned in this run
+local paidFor = 0 -- seconds left to show the last wheelie's pay
 local lastAirTime = 0
 local niceLandingIn = 0
 local input = NO_INPUT
@@ -117,6 +139,8 @@ local function spawnAt(marker: TrackBuilder.Marker)
 	niceLandingIn = 0
 	lastGround = marker.y
 	flair = 0
+	paidFor = 0
+	ride.wheelie.seconds = 0
 	if trail then
 		trail.clear()
 	end
@@ -139,7 +163,8 @@ function RideController.restart()
 	obstacles.resetCoins()
 	collected = {}
 	table.clear(isCollected)
-	stunts = { frontFlip = 0, backFlip = 0, doubleFlip = 0, wheelie = 0, bigAir = 0 }
+	stunts = { frontFlip = 0, backFlip = 0, doubleFlip = 0, bigAir = 0 }
+	wheelieCoins = 0
 	ride.coins = 0
 	ride.progress = 0
 	ride.time = 0
@@ -212,6 +237,37 @@ local function say(text: string)
 	end
 end
 
+-- The simulation has its own pace, and the player counts in real seconds.
+local function realSeconds(simulated: number): number
+	return simulated / PhysicsConfig.pace
+end
+
+local function payWheelie(simulated: number)
+	local seconds = realSeconds(simulated)
+	local earned = WheelieCoins(seconds)
+	if earned > 0 and not ride.finished then
+		wheelieCoins += earned
+		ride.coins += earned
+		ride.wheelie.seconds, ride.wheelie.coins, ride.wheelie.paid = seconds, earned, true
+		paidFor = PAID_SECONDS
+		say(`WHEELIE! +{earned}`)
+	end
+end
+
+local function showWheelie(dt: number)
+	local wheelie = ride.wheelie
+	if state.wheelieTime > PhysicsConfig.wheelieSeconds and not state.crashed then
+		paidFor = 0
+		wheelie.seconds = realSeconds(state.wheelieTime)
+		wheelie.coins = WheelieCoins(wheelie.seconds)
+		wheelie.paid = false
+	elseif paidFor > 0 then
+		paidFor -= dt
+	else
+		wheelie.seconds = 0
+	end
+end
+
 local function handleEvents()
 	local wheelY = state.y - MotorcycleSimulation.REST_HEIGHT
 	for _, event in state.events do
@@ -270,8 +326,7 @@ local function handleEvents()
 			stunts.bigAir += 1
 			say("BIG AIR!")
 		elseif event.kind == "wheelie" then
-			stunts.wheelie += 1
-			say("WHEELIE!")
+			payWheelie(event.seconds)
 		elseif event.kind == "launch" then
 			EffectsController.land(state.x, wheelY, 40)
 			if not ride.demo then
@@ -326,11 +381,12 @@ local function checkProgress()
 	if finish then
 		ride.progress = math.clamp((state.x - track.start.x) / (finish.x - track.start.x), 0, 1)
 		if state.x >= finish.x then
+			payWheelie(state.wheelieTime) -- one that is carried over the line counts
 			ride.finished = true
 			EffectsController.celebrate(finish.x + 2, finish.y + 6)
 			if not ride.demo then
 				SoundController.play("finish")
-				listeners.finish({ time = ride.time + won, coins = collected, stunts = stunts })
+				listeners.finish({ time = ride.time + won, coins = collected, stunts = stunts, wheelieCoins = wheelieCoins })
 			end
 		end
 	end
@@ -440,6 +496,7 @@ function RideController.update(dt: number)
 			MotorcycleSimulation.crash(state, "fell")
 		end
 		handleEvents()
+		showWheelie(dt)
 		lastAirTime = state.airTime
 		if niceLandingIn > 0 then
 			niceLandingIn -= dt

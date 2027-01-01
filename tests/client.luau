@@ -265,6 +265,41 @@ local function finish(number)
 	frames(1)
 end
 
+test("a wheelie is timed on screen, and pays a coin a second when it ends", function()
+	pause()
+	button("START AGAIN")
+	local panel = hud:FindFirstChild("Wheelie")
+	local track = LevelRegistry[1].track
+	fake.held.W = true
+	frames(0.1)
+	assert(not panel.Visible, "timing nothing")
+	-- Balances on the back wheel along the first straight.
+	local longest, before = 0, 0
+	while ride.time < 8 do
+		local want = (bot.slopeAt(track, bike.x) + 0.55 - bike.angle) * 5 - bike.spin
+		fake.held.A = want > 0.3 or nil
+		fake.held.D = want < -0.3 or nil
+		local coins = ride.coins
+		frames(1 / 60)
+		if panel.Visible and ride.wheelie.paid then
+			before = coins
+			break
+		elseif panel.Visible then
+			longest = math.max(longest, ride.wheelie.seconds)
+			assert(panel.Seconds.Text == string.format("%.1fs", math.floor(longest * 10) / 10), "wrong time")
+			assert(panel.Coins.Text == `+{longest // 1}`, "wrong coins")
+		end
+	end
+	fake.held.W, fake.held.A, fake.held.D = nil, nil, nil
+	assert(longest > 1.5 and ride.wheelie.paid, `held it for {longest}`)
+	local paid = ride.wheelie.seconds // 1
+	assert(paid >= 1 and ride.coins >= before + paid and panel.Coins.Text == `+{paid}`, `paid {ride.coins - before}`)
+	fake.held.S = true
+	frames(1.6)
+	fake.held.S = nil
+	assert(not panel.Visible, "still there")
+end)
+
 test("the finish shows the time and the server pays out", function()
 	pause()
 	button("START AGAIN")
