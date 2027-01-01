@@ -127,17 +127,32 @@ def make_effects():
 # --- Loops: a whole number of waves, so that the join cannot be heard ---
 
 
+def exhaust(firings, seconds, strike, tones, rough):
+    """A one-cylinder engine: a burst for every firing, rung through its exhaust.
+
+    tones are the pitches the pipe rings at, as (pitch, volume, how fast it dies).
+    They sit mostly above 250 Hz, because tablet speakers play little below that.
+    """
+    t = times(0.12)
+    burst = sum(volume * np.sin(2 * np.pi * pitch * t) * np.exp(-t * speed) for pitch, volume, speed in tones)
+    burst += strike * filtered(rng.standard_normal(len(t)), 500, 4500) * np.exp(-t * 90)
+    made = np.zeros(int(RATE * seconds))
+    for index in range(firings):
+        # No two firings are quite alike, which is what makes it growl.
+        late = rng.uniform(0, 0.06 * rough) * seconds / firings
+        place(made, index * seconds / firings + late, burst, 1 + rng.uniform(-rough, rough), True)
+    return made
+
+
 def make_loops():
-    seconds = 2.0
-    t = times(seconds)
-    base = 55.0
-    engine = np.zeros_like(t)
-    for harmonic, volume in ((0.5, 0.5), (1, 1), (1.5, 0.5), (2, 0.75), (3, 0.45), (4, 0.3), (5, 0.18), (6, 0.12), (8, 0.06)):
-        engine += volume * np.sin(2 * np.pi * base * harmonic * t + harmonic * harmonic)
-    engine = np.tanh(engine * 0.9)
-    puff = (0.5 + 0.5 * np.sin(2 * np.pi * base / 2 * t)) ** 3
-    engine += 0.28 * noise(seconds, 180, 1500, loop=True) * puff
-    save("engine", filtered(engine, 35, 1500, loop=True), 0.6, loop=True)
+    # Pulling hard, at 78 firings a second
+    revs = exhaust(156, 2.0, 0.8, ((210, 0.8, 230), (430, 1, 260), (790, 1, 330), (1350, 0.8, 420), (2200, 0.5, 600)), 0.3)
+    revs = np.tanh(2.2 * revs / np.max(np.abs(revs)))
+    save("engine", filtered(revs, 110, 4200, loop=True), 0.75, loop=True)
+    # Ticking over, at 24 firings a second
+    idle = exhaust(48, 2.0, 0.6, ((170, 0.9, 110), (340, 1, 140), (620, 0.8, 190), (1100, 0.5, 260)), 0.3)
+    idle = np.tanh(1.6 * idle / np.max(np.abs(idle)))
+    save("idle", filtered(idle, 90, 3200, loop=True), 0.75, loop=True)
     save("tires", noise(2.0, 250, 1100, loop=True), 0.5, loop=True)
 
 

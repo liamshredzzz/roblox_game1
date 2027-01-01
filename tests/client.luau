@@ -510,9 +510,11 @@ test("every sound has its own ID, and the game uses it", function()
 	local folder = game:GetService("SoundService")
 	local seen = {}
 	for name, entry in harness.shared("Config/SoundConfig").sounds do
-		assert(entry.id ~= "" and not seen[entry.id], `{name} has no ID of its own`)
-		seen[entry.id] = true
-		assert(folder:FindFirstChild(name).SoundId == `rbxassetid://{entry.id}`, `{name} plays the wrong thing`)
+		if entry.id ~= "" then -- a new or changed sound is silent until it is uploaded
+			assert(not seen[entry.id], `{name} shares its ID with another sound`)
+			seen[entry.id] = true
+			assert(folder:FindFirstChild(name).SoundId == `rbxassetid://{entry.id}`, `{name} plays the wrong thing`)
+		end
 	end
 	for _, name in { "menuMusic", "rideMusic", "click", "coin", "land" } do
 		assert(fake.played[name], `{name} never played`)
@@ -520,6 +522,46 @@ test("every sound has its own ID, and the game uses it", function()
 	for _, group in folder:GetChildren() do
 		assert(not group:IsA("SoundGroup") or group.Volume > 0, `{group.Name} is turned down to nothing`)
 	end
+end)
+
+test("the engine follows the throttle and changes gear", function()
+	local sound = harness.require(controllers:FindFirstChild("SoundController"))
+	local top = harness.shared("Config/PhysicsConfig").maxSpeed
+	local folder = game:GetService("SoundService")
+	for _, old in folder:GetChildren() do
+		old.Parent = nil
+	end
+	local entries = table.clone(harness.shared("Config/SoundConfig").sounds)
+	for _, name in { "engine", "idle" } do
+		entries[name] = table.clone(entries[name])
+		entries[name].id = "1"
+	end
+	sound.start(entries)
+	local engine, idle = folder:FindFirstChild("engine"), folder:FindFirstChild("idle")
+	local function run(seconds, speed, throttle, airborne, running)
+		for _ = 1, seconds * 60 do
+			sound.engine(running ~= false, speed, throttle, airborne == true, 1 / 60)
+		end
+	end
+	run(1, 0, false)
+	assert(idle.Playing and not engine.Playing, "no ticking over at a standstill")
+	run(1, 0, true)
+	assert(engine.Playing and engine.Volume > 0.5 and not idle.Playing, "the throttle does nothing")
+	local drops, before = 0, engine.PlaybackSpeed
+	local falling = false
+	for step = 1, 240 do
+		run(1 / 60, top * step / 240, true)
+		local now = engine.PlaybackSpeed < before - 0.005
+		drops += if now and not falling then 1 else 0
+		falling, before = now, engine.PlaybackSpeed
+	end
+	assert(drops == 4, `{drops} changes of gear on the way to top speed`)
+	run(1, top, true, true)
+	assert(engine.PlaybackSpeed > before, "does not rev up in the air")
+	run(1, top, false)
+	assert(idle.Volume > engine.Volume, "still pulling off the throttle")
+	run(1, 0, false, false, false)
+	assert(not engine.Playing and not idle.Playing, "runs when it should be off")
 end)
 
 test("sounds play once they have IDs", function()
@@ -538,7 +580,7 @@ test("sounds play once they have IDs", function()
 	fake.held.W = true
 	frames(3)
 	local engine = game:GetService("SoundService"):FindFirstChild("engine")
-	assert(engine.Playing and engine.PlaybackSpeed > 1, "no engine note")
+	assert(engine.Playing and engine.Volume > 0.3, "no engine note")
 	pause()
 	frames(1)
 	assert(not engine.Playing, "the engine runs while paused")

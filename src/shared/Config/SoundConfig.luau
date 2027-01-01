@@ -26,7 +26,8 @@ local volumes: { [Group]: number } = {
 local sounds: Sounds = {
 	menuMusic = { id = "138156644416893", file = "menu-music.ogg", group = "Music", volume = 0.8, looped = true },
 	rideMusic = { id = "87270903155249", file = "ride-music.ogg", group = "Music", volume = 0.7, looped = true },
-	engine = { id = "117566360865154", file = "engine.ogg", group = "Engine", volume = 0.7, looped = true },
+	engine = { id = "", file = "engine.ogg", group = "Engine", volume = 0.65, looped = true }, -- pulling
+	idle = { id = "", file = "idle.ogg", group = "Engine", volume = 0.9, looped = true }, -- coasting, standing
 	tires = { id = "87226525667959", file = "tires.ogg", group = "Engine", volume = 0.5, looped = true },
 	land = { id = "117485825741559", file = "land.ogg", group = "Effects", volume = 0.8, variety = 0.1 },
 	spring = { id = "85182970425302", file = "spring.ogg", group = "Effects", volume = 0.8 },
