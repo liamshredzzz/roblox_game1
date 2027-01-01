@@ -1,6 +1,6 @@
 --!strict
 -- What is on screen while riding: the clock and the star it is good for, coins,
--- pause and restart, a progress bar, and the pause panel.
+-- pause and restart, a progress bar, a timer for wheelies, and the pause panel.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -37,6 +37,9 @@ local hint: TextLabel
 local hintPaint: Frame
 local levelName: TextLabel
 local coins: TextLabel
+local wheelie: Frame
+local wheelieTime: TextLabel
+local wheelieCoins: TextLabel
 local overlay: Frame
 local detail: TextLabel
 local level: LevelRegistry.Level
@@ -139,6 +142,21 @@ local function buildHud(gui: ScreenGui, actions: Actions)
 	bar.Position = UDim2.new(0.5, 0, 0, 72)
 	progress = UI.panel(bar, UDim2.fromScale(0, 1), Theme.Ride.paint)
 
+	-- Counts up during a wheelie, with the coins it is worth so far
+	wheelie = UI.brush(gui, UDim2.fromOffset(250, 78))
+	wheelie.Name = "Wheelie"
+	wheelie.AnchorPoint = Vector2.new(0.5, 0)
+	wheelie.Position = UDim2.new(0.5, 0, 0, 88)
+	wheelie.Visible = false
+	UI.fit(wheelie, 250, 500, 1) -- smaller on a phone, to leave the track ahead in view
+	write(wheelie, "WHEELIE", 18, UDim2.new(1, 0, 0, 20), UDim2.fromOffset(0, 5)).TextColor3 = Theme.Ride.paint
+	wheelieTime = write(wheelie, "", 46, UDim2.fromOffset(128, 48), UDim2.fromOffset(8, 25))
+	wheelieTime.Name = "Seconds"
+	UI.coin(wheelie, 26, UDim2.fromOffset(160, 49))
+	wheelieCoins = write(wheelie, "", 34, UDim2.fromOffset(66, 48), UDim2.fromOffset(180, 25))
+	wheelieCoins.Name = "Coins"
+	wheelieCoins.TextXAlignment = Enum.TextXAlignment.Left
+
 	hintPaint = UI.brush(gui, UDim2.fromOffset(500, 40))
 	hintPaint.AnchorPoint = Vector2.new(0.5, 0)
 	hintPaint.Position = UDim2.new(0.5, 0, 0, 90)
@@ -191,6 +209,18 @@ function GameplayHUD.update(time: number, amount: number, started: boolean, coll
 	local rating = StarRating(level.threeStars, level.twoStars, time)
 	stars.set(rating)
 	target.Text = if rating == 3 then `{level.threeStars}s` elseif rating == 2 then `{level.twoStars}s` else "finish!"
+end
+
+-- `seconds` is 0 when there is no wheelie. Once it is paid for, it lights up.
+function GameplayHUD.setWheelie(seconds: number, earned: number, paid: boolean)
+	wheelie.Visible = seconds > 0
+	if seconds > 0 then
+		local color = if paid then Theme.UI.yellow else Theme.Ride.chalk
+		wheelieTime.Text = string.format("%.1fs", math.floor(seconds * 10) / 10)
+		wheelieTime.TextColor3 = color
+		wheelieCoins.Text = `+{earned}`
+		wheelieCoins.TextColor3 = color
+	end
 end
 
 function GameplayHUD.setHints(on: boolean)

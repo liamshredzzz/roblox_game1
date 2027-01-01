@@ -64,7 +64,8 @@ export type State = {
 	stuckTime: number,
 	strandedTime: number,
 	strandedX: number,
-	wheelieTime: number,
+	wheelieTime: number, -- how long the wheelie going on now has lasted
+	wheelieHop: number, -- how long its back wheel has been off the ground
 	sinceLaunch: number,
 	events: { Event },
 }
@@ -140,6 +141,7 @@ function MotorcycleSimulation.spawn(geometry: Geometry, x: number, groundY: numb
 		strandedTime = 0,
 		strandedX = x,
 		wheelieTime = 0,
+		wheelieHop = 0,
 		sinceLaunch = 1,
 		events = {},
 	}
@@ -409,11 +411,30 @@ local function boost(state: State, turns: number)
 	end
 end
 
+-- A wheelie goes on until the front wheel comes down or the bike takes off. One
+-- that ends in a crash is never reported.
+local function trackWheelie(state: State)
+	if state.crashed then
+		state.wheelieTime = 0
+	elseif state.rear.grounded and not state.front.grounded and state.vx > config.wheelieSpeed then
+		state.wheelieTime += STEP
+		state.wheelieHop = 0
+	elseif state.wheelieTime > 0 then
+		-- Dragging its tail, the bike either comes back down or crashes, so wait.
+		state.wheelieHop = if state.airTime > 0 then state.wheelieHop + STEP else 0
+		if state.front.grounded or state.wheelieHop > config.wheelieHopSeconds then
+			if state.wheelieTime > config.wheelieSeconds then
+				report(state, { kind = "wheelie", seconds = state.wheelieTime })
+			end
+			state.wheelieTime = 0
+		end
+	end
+end
+
 local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 	if not grounded then
 		state.airTime += STEP
 		state.groundTime = 0
-		state.wheelieTime = 0
 		state.jumpTurn += state.spin * STEP
 		state.jumpTime = math.max(state.jumpTime, state.airTime)
 		return
@@ -424,14 +445,6 @@ local function trackJump(state: State, grounded: boolean, fallSpeed: number)
 	end
 	state.airTime = 0
 	state.groundTime += STEP
-	if state.rear.grounded and not state.front.grounded and state.vx > config.wheelieSpeed then
-		state.wheelieTime += STEP
-	else
-		if state.front.grounded and not state.crashed and state.wheelieTime > config.wheelieSeconds then
-			report(state, { kind = "wheelie", seconds = state.wheelieTime })
-		end
-		state.wheelieTime = 0
-	end
 
 	if state.groundTime < config.stuntSettleSeconds or state.jumpTime == 0 then
 		return
@@ -535,6 +548,7 @@ function MotorcycleSimulation.tick(state: State, geometry: Geometry, input: Inpu
 
 		local grounded = state.rear.grounded or state.front.grounded or touching
 		trackJump(state, grounded, fallSpeed)
+		trackWheelie(state)
 		stepLean(state, lean, input.throttle and not state.crashed, state.airTime > AIRBORNE_SECONDS)
 
 		state.x += state.vx * STEP

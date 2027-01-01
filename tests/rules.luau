@@ -13,9 +13,10 @@ local Progress = harness.shared("Rules/Progress")
 local Settings = harness.shared("Rules/Settings")
 local LevelRegistry = harness.shared("Levels/LevelRegistry")
 local StarRating = harness.shared("Rules/StarRating")
+local WheelieCoins = harness.shared("Rules/WheelieCoins")
 
 local level = LevelRegistry[1]
-local NONE = { frontFlip = 0, backFlip = 0, doubleFlip = 0, wheelie = 0, bigAir = 0 }
+local NONE = { frontFlip = 0, backFlip = 0, doubleFlip = 0, bigAir = 0 }
 
 local function profile()
 	return SaveData.read({})
@@ -32,8 +33,8 @@ local function ridden(seconds)
 	return run
 end
 
-local function claim(time, coins, stunts)
-	return { time = time, coins = coins or {}, stunts = stunts or NONE }
+local function claim(time, coins, stunts, wheelieCoins)
+	return { time = time, coins = coins or {}, stunts = stunts or NONE, wheelieCoins = wheelieCoins or 0 }
 end
 
 print("Judging runs")
@@ -97,17 +98,32 @@ test("silly stunt counts are cut down", function()
 end)
 
 test("every landed flip takes half a second off, within reason", function()
-	local flips = { frontFlip = 1, backFlip = 2, doubleFlip = 1, wheelie = 3, bigAir = 2 }
+	local flips = { frontFlip = 1, backFlip = 2, doubleFlip = 1, bigAir = 2 }
 	local verdict = RunJudge.finish(ridden(25), claim(25, {}, flips), 125)
 	assert(verdict.time == 22.5, `took {verdict.time}`)
 	local cheat = RunJudge.finish(ridden(25), claim(25, {}, { doubleFlip = 900 }), 125)
 	assert(cheat.time >= 15 - 1e-6, `flipped the time down to {cheat.time}`)
 end)
 
+test("wheelies pay for no more seconds than the ride had", function()
+	assert(RunJudge.finish(ridden(25), claim(25, {}, nil, 12), 125).wheelieCoins == 12)
+	assert(RunJudge.finish(ridden(25), claim(25, {}, nil, 900), 125).wheelieCoins == 25, "paid for too many")
+	for _, count in { 1e9, -4, 0 / 0, 2.5, math.huge, "9", {} } do
+		assert(RunJudge.finish(ridden(25), claim(25, {}, nil, count), 125).wheelieCoins == 0, `believed {count}`)
+	end
+	local without = claim(25)
+	without.wheelieCoins = nil
+	assert(RunJudge.finish(ridden(25), without, 125).wheelieCoins == 0)
+end)
+
 print("Rewards")
 
-local function award(who, time, pickups, stunts, number)
-	return RewardService.award(who, LevelRegistry[number or 1], { time = time, pickups = pickups or 0, stunts = stunts or NONE })
+local function award(who, time, pickups, stunts, number, wheelieCoins)
+	return RewardService.award(
+		who,
+		LevelRegistry[number or 1],
+		{ time = time, pickups = pickups or 0, stunts = stunts or NONE, wheelieCoins = wheelieCoins or 0 }
+	)
 end
 
 test("a first finish with three stars earns 110 coins", function()
@@ -128,16 +144,22 @@ test("a replay earns 10, and stars only once", function()
 end)
 
 test("stunt coins stop at 40", function()
-	local one = award(profile(), 20, 5, { frontFlip = 1, backFlip = 1, doubleFlip = 0, wheelie = 1, bigAir = 1 })
-	assert(one.reward.stunts == 18 and one.reward.pickups == 5 and one.reward.total == 133)
-	local lots = award(profile(), 20, 0, { frontFlip = 0, backFlip = 0, doubleFlip = 9, wheelie = 0, bigAir = 0 })
+	local one = award(profile(), 20, 5, { frontFlip = 1, backFlip = 1, doubleFlip = 0, bigAir = 1 })
+	assert(one.reward.stunts == 15 and one.reward.pickups == 5 and one.reward.total == 130)
+	local lots = award(profile(), 20, 0, { frontFlip = 0, backFlip = 0, doubleFlip = 9, bigAir = 0 })
 	assert(lots.reward.stunts == 40)
+end)
+
+test("a wheelie is worth a coin for each whole second, on top of the stunts", function()
+	assert(WheelieCoins(0.9) == 0 and WheelieCoins(1) == 1 and WheelieCoins(3.9) == 3)
+	local result = award(profile(), 20, 0, { frontFlip = 0, backFlip = 0, doubleFlip = 9, bigAir = 0 }, 1, 7)
+	assert(result.reward.stunts == 40 and result.reward.wheelies == 7 and result.reward.total == 157)
 end)
 
 test("2x Coins doubles everything a run earns, and not the star times", function()
 	local plain, double = profile(), profile()
 	double.passes = { "doubleCoins" }
-	local stunts = { frontFlip = 1, backFlip = 0, doubleFlip = 0, wheelie = 0, bigAir = 0 }
+	local stunts = { frontFlip = 1, backFlip = 0, doubleFlip = 0, bigAir = 0 }
 	local one, two = award(plain, 20, 5, stunts), award(double, 20, 5, stunts)
 	assert(two.reward.total == 2 * one.reward.total and two.reward.double == one.reward.total and double.coins == 2 * plain.coins)
 	assert(two.stars == one.stars and two.time == one.time)

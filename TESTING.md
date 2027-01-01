@@ -39,6 +39,8 @@ These have **not** been verified, because they need Roblox itself.
 - [ ] The explosion looks like one, and the wheels fly off
 - [ ] With the bike on the left, obstacles are seen in time and never too small
 - [ ] Tipping slabs, hanging bridges, boats and caves feel good to ride
+- [ ] Wheelies: the timer is easy to read, hides nothing that matters, and the coins
+      seem fair
 - [ ] Dust, crash puffs and floating words look right
 - [ ] The menu, world map, level picker, pause panel and results fit the screen
 - [ ] Star times feel fair: three stars takes a good run, not a perfect one

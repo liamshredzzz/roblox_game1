@@ -8,7 +8,6 @@ export type StuntCounts = {
 	frontFlip: number,
 	backFlip: number,
 	doubleFlip: number,
-	wheelie: number,
 	bigAir: number,
 }
 
@@ -17,6 +16,7 @@ export type FinishClaim = {
 	time: number, -- by the clock, before anything is taken off for flips
 	coins: { number }, -- which coins on the track were collected
 	stunts: StuntCounts,
+	wheelieCoins: number, -- for the seconds spent in wheelies
 }
 
 export type LevelRecord = { stars: number, best: number } -- best is 0 until finished
@@ -48,6 +48,7 @@ export type Reward = {
 	stars: number,
 	pickups: number,
 	stunts: number,
+	wheelies: number,
 	world: number,
 	double: number, -- the same again, with 2x Coins
 	total: number,
